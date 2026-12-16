@@ -175,9 +175,11 @@ if [ "$IN_CHROOT" -eq 0 ]; then
     sudo systemctl restart keyd.service || true
 fi
 
-# Enable ydotoold user service for Hyprland mouse hyperscroll (F13/F14)
+# Ubuntu 26.04's ydotool package provides /usr/lib/systemd/user/ydotool.service
 mkdir -p "$HOME/.config/systemd/user/default.target.wants"
-ln -sf "$HOME/.config/systemd/user/ydotoold.service" "$HOME/.config/systemd/user/default.target.wants/ydotoold.service"
+if [ -f /usr/lib/systemd/user/ydotool.service ]; then
+    ln -sf /usr/lib/systemd/user/ydotool.service "$HOME/.config/systemd/user/default.target.wants/ydotool.service"
+fi
 
 
 #------------------------------------------------------------------------------
