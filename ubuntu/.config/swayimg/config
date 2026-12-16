@@ -87,33 +87,33 @@ bottom_right = name,status
 ################################################################################
 [keys.viewer]
 # Quit & mode switching
-q = exit
-x = exit
-Escape = exit
+q = exec swayimg-histogram close; exit
+x = exec swayimg-histogram close; exit
+Escape = exec swayimg-histogram close; exit
 f = fullscreen
-i = mode gallery
-Tab = mode gallery
-Return = mode gallery
+i = exec swayimg-histogram close; mode gallery
+Tab = exec swayimg-histogram close; mode gallery
+Return = exec swayimg-histogram close; mode gallery
 b = info viewer,off
-Shift+b = exec swayimg-histogram '%'
-r = reload
-Shift+d = skip_file
+Shift+b = exec swayimg-histogram toggle '%'
+r = reload; exec swayimg-histogram refresh '%'
+Shift+d = skip_file; exec swayimg-histogram refresh '%'
 F1 = help
 
 # Navigation (c/v = Andy's next/prev; n/p/Space; [/] = +/-10; g/G = first/last)
-c = next_file
-v = prev_file
-n = next_file; position top_left
-Space = next_file
-p = prev_file; position top_left
-bracketright = next_file; next_file; next_file; next_file; next_file; next_file; next_file; next_file; next_file; next_file
-bracketleft = prev_file; prev_file; prev_file; prev_file; prev_file; prev_file; prev_file; prev_file; prev_file; prev_file
-g = first_file
-Shift+g = last_file
-Home = first_file
-End = last_file
-Prior = prev_file
-Next = next_file
+c = next_file; exec swayimg-histogram refresh '%'
+v = prev_file; exec swayimg-histogram refresh '%'
+n = next_file; position top_left; exec swayimg-histogram refresh '%'
+Space = next_file; exec swayimg-histogram refresh '%'
+p = prev_file; position top_left; exec swayimg-histogram refresh '%'
+bracketright = next_file; next_file; next_file; next_file; next_file; next_file; next_file; next_file; next_file; next_file; exec swayimg-histogram refresh '%'
+bracketleft = prev_file; prev_file; prev_file; prev_file; prev_file; prev_file; prev_file; prev_file; prev_file; prev_file; exec swayimg-histogram refresh '%'
+g = first_file; exec swayimg-histogram refresh '%'
+Shift+g = last_file; exec swayimg-histogram refresh '%'
+Home = first_file; exec swayimg-histogram refresh '%'
+End = last_file; exec swayimg-histogram refresh '%'
+Prior = prev_file; exec swayimg-histogram refresh '%'
+Next = next_file; exec swayimg-histogram refresh '%'
 Ctrl+n = next_frame
 Ctrl+p = prev_frame
 Ctrl+Space = animation
@@ -164,11 +164,11 @@ less = rotate_left
 greater = rotate_right
 question = rotate_right; rotate_right
 bar = flip_horizontal
-s = mode slideshow
+s = exec swayimg-histogram close; mode slideshow
 a = antialiasing
 
 # External actions (merged from sxiv/exec/key-handler, Wayland-native)
-Ctrl+d = exec mv -vf '%' /tmp && echo "Moved to /tmp: %"; skip_file
+Ctrl+d = exec mv -vf '%' /tmp && echo "Moved to /tmp: %"; skip_file; exec swayimg-histogram refresh '%'
 Ctrl+x = exec printf '%s' '%' | wl-copy && echo "Copied path"
 Ctrl+c = exec wl-copy < '%' && echo "Copied image"
 Ctrl+e = exec hyprctl dispatch exec "foot -T '%' sh -c \"exiftool '%' | less\""
@@ -186,29 +186,29 @@ m = none
 Shift+m = none
 
 # Mouse (mirrors sxiv config.h buttons[])
-MouseLeft = next_file
-MouseMiddle = mode gallery
+MouseLeft = next_file; exec swayimg-histogram refresh '%'
+MouseMiddle = exec swayimg-histogram close; mode gallery
 MouseRight = drag
-MouseSide = prev_file
-MouseExtra = next_file
+MouseSide = prev_file; exec swayimg-histogram refresh '%'
+MouseExtra = next_file; exec swayimg-histogram refresh '%'
 ScrollUp = zoom +25 mouse
 ScrollDown = zoom -25 mouse
 Ctrl+ScrollUp = zoom +5 mouse
 Ctrl+ScrollDown = zoom -5 mouse
-Shift+ScrollUp = prev_file
-Shift+ScrollDown = next_file
+Shift+ScrollUp = prev_file; exec swayimg-histogram refresh '%'
+Shift+ScrollDown = next_file; exec swayimg-histogram refresh '%'
 
 ################################################################################
 # Gallery (Thumbnail) mode key bindings
 ################################################################################
 [keys.gallery]
-q = exit
-x = exit
-Escape = exit
+q = exec swayimg-histogram close; exit
+x = exec swayimg-histogram close; exit
+Escape = exec swayimg-histogram close; exit
 f = fullscreen
-i = mode viewer
-Tab = mode viewer
-Return = mode viewer
+i = mode viewer; exec swayimg-histogram refresh '%'
+Tab = mode viewer; exec swayimg-histogram refresh '%'
+Return = mode viewer; exec swayimg-histogram refresh '%'
 b = info gallery,off
 r = reload
 Shift+r = reload
@@ -243,8 +243,8 @@ Ctrl+d = exec mv -vf '%' /tmp && echo "Moved to /tmp: %"; skip_file
 Ctrl+x = exec printf '%s' '%' | wl-copy && echo "Copied path"
 Ctrl+c = exec wl-copy < '%' && echo "Copied image"
 
-MouseLeft = mode viewer
-MouseMiddle = mode viewer
+MouseLeft = mode viewer; exec swayimg-histogram refresh '%'
+MouseMiddle = mode viewer; exec swayimg-histogram refresh '%'
 ScrollUp = step_up
 ScrollDown = step_down
 Ctrl+ScrollUp = thumb +32
@@ -254,11 +254,11 @@ Ctrl+ScrollDown = thumb -32
 # Slideshow mode key bindings
 ################################################################################
 [keys.slideshow]
-q = exit
-x = exit
-Escape = exit
-s = mode viewer
-Return = mode viewer
+q = exec swayimg-histogram close; exit
+x = exec swayimg-histogram close; exit
+Escape = exec swayimg-histogram close; exit
+s = mode viewer; exec swayimg-histogram refresh '%'
+Return = mode viewer; exec swayimg-histogram refresh '%'
 i = mode gallery
 Tab = mode gallery
 f = fullscreen

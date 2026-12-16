@@ -1,0 +1,29 @@
+#!/bin/bash -u
+# Wrapper around /usr/bin/swayimg that auto-restores the histogram overlay if enabled
+# and guarantees the histogram closes whenever swayimg exits (q, x, Esc, Alt+q, etc.).
+STATE="${XDG_CACHE_HOME:-$HOME/.cache}/swayimg-histogram.enabled"
+gallery=0
+first_file=""
+after_dd=0
+
+for arg in "$@"; do
+    if [[ $after_dd -eq 0 ]]; then
+        case "$arg" in
+            --) after_dd=1; continue ;;
+            -g|--gallery|-l|--slideshow) gallery=1; continue ;;
+            -o|-s|-p|-w|-a|-i|-c|-C) continue ;;
+            -*) continue ;;
+        esac
+    fi
+    if [[ -z "$first_file" && -f "$arg" ]]; then
+        first_file="$arg"
+    fi
+done
+
+trap 'swayimg-histogram close' EXIT INT TERM HUP
+
+if [[ $gallery -eq 0 && -f "$STATE" && -n "$first_file" ]]; then
+    (sleep 0.12 && swayimg-histogram refresh "$first_file") >/dev/null 2>&1 &
+fi
+
+/usr/bin/swayimg "$@"
