@@ -150,6 +150,8 @@ git config --global diff.tool vimdiff
 
 xdg-mime default ranger.desktop inode/directory || true
 xdg-mime default swayimg.desktop image/png image/jpeg image/gif image/webp image/bmp image/tiff image/avif image/heif || true
+gsettings set org.gnome.desktop.interface color-scheme 'prefer-dark' 2>/dev/null || true
+gsettings set org.gnome.desktop.interface gtk-theme 'Adwaita-dark' 2>/dev/null || true
 
 # Disable Ubuntu crash/error reporting
 sudo systemctl mask apport apport-autoreport whoopsie whoopsie.path kerneloops 2>/dev/null || true
