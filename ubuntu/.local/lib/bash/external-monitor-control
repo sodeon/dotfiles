@@ -86,14 +86,14 @@ case "$1" in
             if [ $contrast -gt 50 ]; then
                 contrast=50
             fi
-            ddcutil setvcp $contrast_feature_id $contrast --bus $i2c_bus
+            ddcutil setvcp $contrast_feature_id $contrast --bus $i2c_bus >/dev/null
             sed -i s/"$mode"_contrast=.*/"$mode"_contrast=$contrast/ $rc
         else
             let brightness="$brightness + $brightness_step"
             if [ $brightness -gt 100 ]; then
                 brightness=100
             fi
-            ddcutil setvcp $brightness_feature_id $brightness --bus $i2c_bus
+            ddcutil setvcp $brightness_feature_id $brightness --bus $i2c_bus >/dev/null
             sed -i s/"$mode"_brightness=.*/"$mode"_brightness=$brightness/ $rc
         fi
 
@@ -113,7 +113,7 @@ case "$1" in
             if [ $contrast -lt 0 ]; then
                 contrast=0
             fi
-            ddcutil setvcp $contrast_feature_id $contrast --bus $i2c_bus
+            ddcutil setvcp $contrast_feature_id $contrast --bus $i2c_bus >/dev/null
             sed -i s/"$mode"_contrast=.*/"$mode"_contrast=$contrast/ $rc
         else
             set +e # NOTE: In Bash 5.0.3 (Ubuntu 19.10), If expression evaluated to 0, it results expression failure and quit execution due to "-e".
@@ -122,7 +122,7 @@ case "$1" in
             if [ $brightness -lt 0 ]; then
                 brightness=0
             fi
-            ddcutil setvcp $brightness_feature_id $brightness --bus $i2c_bus
+            ddcutil setvcp $brightness_feature_id $brightness --bus $i2c_bus >/dev/null
             sed -i s/"$mode"_brightness=.*/"$mode"_brightness=$brightness/ $rc
         fi
 
@@ -135,7 +135,7 @@ case "$1" in
         echo "B: $brightness   C: $contrast"
         ;;
     bs | bg | bn)
-		ddcutil setvcp $color_temperature_feature_id $temperature $brightness_feature_id $brightness $contrast_feature_id $contrast --bus $i2c_bus
+		ddcutil setvcp $color_temperature_feature_id $temperature $brightness_feature_id $brightness $contrast_feature_id $contrast --bus $i2c_bus >/dev/null
 
         display-mode
         case $mode in
