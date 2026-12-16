@@ -378,6 +378,9 @@ toggleNotebook() {
         done
     fi
     hyprctl dispatch togglespecialworkspace notebook >/dev/null
+    if hyprctl monitors -j | jq -e '.[] | select(.specialWorkspace.name == "special:notebook")' >/dev/null; then
+        hyprctl dispatch focuswindow "class:^notebook$" >/dev/null
+    fi
 }
 
 toggleMusic() {
@@ -389,6 +392,9 @@ toggleMusic() {
         done
     fi
     hyprctl dispatch togglespecialworkspace music >/dev/null
+    if hyprctl monitors -j | jq -e '.[] | select(.specialWorkspace.name == "special:music")' >/dev/null; then
+        hyprctl dispatch focuswindow "class:^cmus$" >/dev/null
+    fi
 }
 
 toggleFullscreenVideo() {
