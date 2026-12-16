@@ -17,8 +17,10 @@ playpause   = mousetrigger2
 [main]
 mousemiddle   = overload(sm,  middlemouse)
 mouseback     = overload(s1,  mouse1)
-mouseforward  = overload(s2,  f18) # command(keyd-hotkey closeTabOrWindow)
-mousedpi      = overload(alt, f17) # command(keyd-hotkey on-dpi-click)
+# mouseforward -> command(keyd-hotkey closeTabOrWindow)
+mouseforward  = overload(s2,  f18)
+# mousedpi -> command(keyd-hotkey on-dpi-click)
+mousedpi      = overload(alt, f17)
 mousetrigger2 = overload(st2, playpause)
 
 # scrollup      = scroll(30)
