@@ -3,25 +3,29 @@
 background = 000000
 fullscreen = true
 overlay = false
-overlay_font = FiraCode Nerd Font Mono:14
+overlay_font = FiraCode Nerd Font Mono:12
 overlay_text_color = aaaaaa
 overlay_background_color = 000000
+suppress_default_binds = true
 
 [binds]
 q = quit
+<Escape> = quit
 f = fullscreen
 j = next
 k = prev
 l = next
 h = prev
-Space = next
-BackSpace = prev
+<Right> = next
+<Left> = prev
+<Space> = next
+<BackSpace> = prev
 r = rotate by 90
-R = rotate by -90
-plus = zoom 15
-equal = zoom 15
-minus = zoom -15
+<Shift+R> = rotate by -90
+<plus> = zoom 15
+<equal> = zoom 15
+<minus> = zoom -15
 0 = zoom actual
 g = goto 1
-G = goto -1
+<Shift+G> = goto -1
 i = overlay
