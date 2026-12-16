@@ -1,0 +1,198 @@
+#!/usr/bin/env python3
+"""Fast Lightroom-style RGB + Luminance histogram popup for swayimg."""
+import collections
+import os
+import subprocess
+import sys
+import cairo
+
+W, H = 540, 240
+OUT = "/tmp/swayimg-histogram.png"
+TAG = "/tmp/swayimg-histogram.src"
+
+
+def kill_existing() -> bool:
+    res = subprocess.run(["pkill", "-f", "swayimg --class=swayimg-histogram"], check=False)
+    return res.returncode == 0
+
+
+def compute_hist(img_path: str):
+    # Fast downsample via ImageMagick (handles JPEG/PNG/WebP/AVIF/HEIC/RAW/TIFF/etc.)
+    proc = subprocess.run(
+        ["magick", f"{img_path}[0]", "-thumbnail", "512x512>", "-colorspace", "sRGB", "-depth", "8", "RGB:-"],
+        capture_output=True,
+        check=True,
+    )
+    data = proc.stdout
+    n = len(data) // 3
+    if n == 0:
+        raise RuntimeError("Empty image data")
+
+    rc = collections.Counter(data[0::3])
+    gc = collections.Counter(data[1::3])
+    bc = collections.Counter(data[2::3])
+    r = [rc.get(i, 0) for i in range(256)]
+    g = [gc.get(i, 0) for i in range(256)]
+    b = [bc.get(i, 0) for i in range(256)]
+
+    # Approximate luminance histogram & stats (fast integer Rec.709 weights)
+    luma = [0] * 256
+    luma_sum = 0
+    low_clip = 0
+    high_clip = 0
+    mv = memoryview(data)
+    for i in range(0, n * 3, 3):
+        y = (54 * mv[i] + 183 * mv[i + 1] + 19 * mv[i + 2]) >> 8
+        luma[y] += 1
+        luma_sum += y
+        if y <= 2:
+            low_clip += 1
+        elif y >= 253:
+            high_clip += 1
+
+    stats = {
+        "mean": luma_sum / n,
+        "low_pct": 100.0 * low_clip / n,
+        "high_pct": 100.0 * high_clip / n,
+    }
+    return r, g, b, luma, stats
+
+
+def smooth(bins):
+    out = [0.0] * 256
+    for i in range(256):
+        lo = max(0, i - 1)
+        hi = min(255, i + 1)
+        out[i] = sum(bins[lo : hi + 1]) / (hi - lo + 1)
+    return out
+
+
+def render_png(r, g, b, luma, stats, img_path: str):
+    r_s, g_s, b_s, y_s = smooth(r), smooth(g), smooth(b), smooth(luma)
+    # Ignore extreme 0/255 clipping spikes when normalizing vertical scale
+    inner = r_s[2:254] + g_s[2:254] + b_s[2:254] + y_s[2:254]
+    peak = max(inner) if inner and max(inner) > 0 else max(r_s + g_s + b_s + y_s + [1.0])
+    peak = max(peak, 1.0)
+
+    surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, W, H)
+    ctx = cairo.Context(surf)
+
+    # Dark background
+    ctx.set_source_rgb(0.07, 0.07, 0.07)
+    ctx.rectangle(0, 0, W, H)
+    ctx.fill()
+
+    pad_l, pad_r, pad_t, pad_b = 14, 14, 14, 34
+    pw = W - pad_l - pad_r
+    ph = H - pad_t - pad_b
+
+    # Plot box + exposure zone gridlines (25%, 50%, 75%)
+    ctx.set_source_rgb(0.11, 0.11, 0.11)
+    ctx.rectangle(pad_l, pad_t, pw, ph)
+    ctx.fill()
+
+    ctx.set_line_width(1.0)
+    ctx.set_source_rgba(1, 1, 1, 0.10)
+    for frac in (0.25, 0.50, 0.75):
+        x = pad_l + pw * frac
+        ctx.move_to(x, pad_t)
+        ctx.line_to(x, pad_t + ph)
+        ctx.stroke()
+    ctx.set_source_rgba(1, 1, 1, 0.18)
+    ctx.rectangle(pad_l, pad_t, pw, ph)
+    ctx.stroke()
+
+    def draw_fill(bins, color):
+        ctx.save()
+        ctx.set_operator(cairo.OPERATOR_ADD)
+        ctx.set_source_rgba(*color)
+        ctx.move_to(pad_l, pad_t + ph)
+        for i, v in enumerate(bins):
+            x = pad_l + (i / 255.0) * pw
+            h = min(1.0, v / peak) * (ph - 2)
+            ctx.line_to(x, pad_t + ph - h)
+        ctx.line_to(pad_l + pw, pad_t + ph)
+        ctx.close_path()
+        ctx.fill()
+        ctx.restore()
+
+    draw_fill(r_s, (0.85, 0.16, 0.16, 0.55))
+    draw_fill(g_s, (0.16, 0.80, 0.22, 0.55))
+    draw_fill(b_s, (0.20, 0.42, 0.95, 0.55))
+
+    # Crisp luminance outline
+    ctx.set_source_rgba(0.95, 0.95, 0.95, 0.85)
+    ctx.set_line_width(1.3)
+    for i, v in enumerate(y_s):
+        x = pad_l + (i / 255.0) * pw
+        y = pad_t + ph - min(1.0, v / peak) * (ph - 2)
+        if i == 0:
+            ctx.move_to(x, y)
+        else:
+            ctx.line_to(x, y)
+    ctx.stroke()
+
+    # Bottom stats & filename
+    ctx.select_font_face("Noto Sans Mono CJK TC", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
+    ctx.set_font_size(12)
+    ctx.set_source_rgba(0.82, 0.82, 0.82, 0.95)
+    stats_txt = (
+        f"Mean:{stats['mean']:5.1f}  "
+        f"Shdw:{stats['low_pct']:4.1f}%  "
+        f"High:{stats['high_pct']:4.1f}%"
+    )
+    ctx.move_to(pad_l, H - 11)
+    ctx.show_text(stats_txt)
+
+    name = os.path.basename(img_path)
+    if len(name) > 26:
+        name = name[:23] + "..."
+    ext = ctx.text_extents(name)
+    ctx.set_source_rgba(0.62, 0.62, 0.62, 0.9)
+    ctx.move_to(W - pad_r - ext.width, H - 11)
+    ctx.show_text(name)
+
+    surf.write_to_png(OUT)
+
+
+def main():
+    if len(sys.argv) < 2:
+        kill_existing()
+        return
+
+    img = os.path.abspath(sys.argv[1])
+    prev = ""
+    if os.path.exists(TAG):
+        try:
+            prev = open(TAG, encoding="utf-8").read().strip()
+        except OSError:
+            pass
+
+    # Toggle off if already showing histogram for the exact same image
+    if kill_existing() and prev == img:
+        try:
+            os.remove(TAG)
+        except OSError:
+            pass
+        return
+
+    r, g, b, luma, stats = compute_hist(img)
+    render_png(r, g, b, luma, stats, img)
+    with open(TAG, "w", encoding="utf-8") as f:
+        f.write(img)
+
+    cmd = (
+        f"swayimg --class=swayimg-histogram "
+        f"--config=general.size={W},{H} "
+        f"--config=info.show=no "
+        f"--config=list.all=no "
+        f"--config=viewer.scale=fit "
+        f"--config=viewer.window=#121212ff "
+        f"--config=keys.viewer.Shift+b=exit "
+        f"{OUT}"
+    )
+    subprocess.run(["hyprctl", "dispatch", "exec", cmd], check=False)
+
+
+if __name__ == "__main__":
+    main()

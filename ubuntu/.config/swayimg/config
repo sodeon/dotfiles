@@ -95,6 +95,7 @@ i = mode gallery
 Tab = mode gallery
 Return = mode gallery
 b = info viewer,off
+Shift+b = exec swayimg-histogram '%'
 r = reload
 Shift+d = skip_file
 F1 = help
