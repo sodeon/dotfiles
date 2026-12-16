@@ -1,50 +1,44 @@
 # Provision Ubuntu and Windows WSL
-<!--- [![GitHub release](https://img.shields.io/github/release/sodeon/dotfiles.svg)](https://github.com/sodeon/dotfiles/releases) --->
+
 ![#f03c15](https://placehold.it/15/f03c15/000000?text=+) **This repo is not general enough for most without modifications.** ![#f03c15](https://placehold.it/15/f03c15/000000?text=+)
->If you are finding a more refined and complete experience, I would recommend [Luke Smith's github](https://github.com/LukeSmithxyz/).
->- [LARBS](https://github.com/LukeSmithxyz/LARBS): provision for Arch based linux
->- [voidrice](https://github.com/LukeSmithxyz/voidrice): configirations (rc, and etc)
+
+> If you are looking for a more general, batteries-included Linux setup, see [Luke Smith's GitHub](https://github.com/LukeSmithxyz/) ([LARBS](https://github.com/LukeSmithxyz/LARBS) / [voidrice](https://github.com/LukeSmithxyz/voidrice)).
 
 ## Purpose
-Provision/bootstrapping for Ubuntu and Windows WSL (Windows Subsystem for Linux), providing:
+Provisioning, dotfiles, and custom keyboard/mouse automation for Ubuntu Desktop and Windows/WSL:
 
-1. Install programs
-2. Setup config
-4. Config backup/restore utilities
-3. Many keyboard bindings
-5. Convenience scripts for hardware control and other simple jobs
+1. Automated package & environment provisioning (`provision.sh`)
+2. Config backup/restore utilities (`backup.sh`, `restore.sh`)
+3. Kernel-level keyboard & mouse layer remapping (`keyd`) + app-aware desktop hotkeys (`autohotkey`)
+4. Hardware & workflow utility scripts (DDC monitor brightness/contrast, audio/Bluetooth switching, media/recording helpers)
 
->Package selection and configurations are highly **opinionate** with focus on **simplicity** and **vim style**. Some examples:
->- `i3` window manager
->- `ranger` file manager
->- `sxiv` `zathura` for image and pdf viewing
+> Package selection and configurations are highly **opinionated** with focus on **simplicity**, **zero-distraction visuals**, and **vim-style navigation**:
+> - **Ubuntu 26.04 LTS (`ubuntu-26.04-hyprland` branch)**: `Hyprland` (Wayland), `waybar`, `foot`, `rofi` (2.0), `dunst`, `imv`, `zathura`, `mpv`, `ranger`, `keyd`, `fcitx5` (Boshiamy)
+> - **Legacy X11 (`master` / `ubuntu-j5005` / `ubuntu-tv` branches)**: `i3`, `i3blocks`, `urxvt`, `sxiv`, `picom`
+
+## Companion Repo
+Machine-specific and private configurations (network/netplan, SSH, Bluetooth pairing, `/etc/fstab` bind mounts, browser/app state, and direct partition bootstrap scripts) are managed separately in a companion `../private-dotfiles` repository.
 
 ## Directory Structure
-- `ubuntu`: backup/restore for Ubuntu
-    - `apps`: apps not in apt package manager
-	- `bin`: utilities written by me
-    - `diff`: diff result between machine settings and this repo. To diff, run `diff.sh`
-	- `.config` `.local` `.ohy-my-zsh` `.urxvt`: app config
-- `windows`: backup/restore for Windows
-	- `bin`: utilities written by me
-    - `diff`: diff result between machine settings and this repo. To diff, run `diff.sh`
-    - `Programs`: config used by native Windows programs, not WSL
-	- `.config` `.ohy-my-zsh`: app config
-- `usage`: cheat sheet for useful commands and tool usage
-- `diff`: diff result between Ubuntu and Windows configuration. To diff, run `diff.sh`
+- `ubuntu`: Provisioning, configs, and scripts for Ubuntu
+  - `apps`: Custom configs/installers (`keyd`, `bash-argsparse`, etc.)
+  - `bin`: User utilities (`hypr/`, `window-management/`, `hardware/`, `video/`, `games/`, `lib/`)
+  - `.config`: App configs (`hypr`, `waybar`, `foot`, `imv`, `fcitx5`, `keyd`, `rofi`, `dunst`, `ranger`, `mpv`, `zathura`, `systemd/user`, `environment.d`, `hardware`)
+  - `.local/lib/bash`: Core bash libraries (`autohotkey`, `vim-tmux-i3-integration`, `source-display-monitor`, `monitor-control`)
+- `windows`: Provisioning and configs for Windows / WSL (`Programs/autohotkey.ahk`, shell configs)
+- `usage`: Cheat sheets for commands and tool usage
+- `diff-ubuntu-windows`: Config diff helpers between Ubuntu and Windows
 
 ## Installation (Provision)
-1. Go to `ubuntu` or `windows` and run `provision.sh`
-2. Go to `optional` directory to install tools you would like
+1. Go to `ubuntu/` (or `windows/`) and run `./provision.sh`
+2. Machine-specific profiles are applied via `./restore.sh <machine>` (e.g., `desktop`)
 
-## Config Backup/Restore
-- `backup-dotfiles`: backup config
-- `restore-dotfiles`: restore config
+## Config Backup / Restore
+- `backup-dotfiles`: Sync live configs back into this repository
+- `restore-dotfiles`: Restore configs from this repository to `$HOME`
 
-These two scripts can be found in `$HOME/bin` after provision.
+Both commands are available on `$PATH` (`~/bin`) after provisioning.
 
 ## Keybindings
-- Ubuntu: see `bin/activate-hotkeys` `bin/autohotkeys`, and `.config/i3/config`
-- Windows: see `Programs/autohotkey.ahk`
-
-## TODO
+- Ubuntu (Wayland / Hyprland): see `.config/keyd/`, `.config/hypr/binds.conf`, `.local/lib/bash/autohotkey`, and `bin/activate-hotkeys`
+- Windows: see `windows/Programs/autohotkey.ahk`
