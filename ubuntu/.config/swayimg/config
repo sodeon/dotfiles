@@ -3,7 +3,7 @@
 
 [general]
 mode = viewer
-size = 1280,720
+size = fullscreen
 position = auto
 overlay = no
 decoration = no
@@ -14,7 +14,7 @@ app_id = swayimg
 [viewer]
 window = #000000ff
 transparency = #000000ff
-scale = optimal
+scale = fit
 position = center
 antialiasing = mks13
 loop = yes
@@ -52,14 +52,14 @@ all = yes
 fsmon = yes
 
 [font]
-name = FiraCode Nerd Font Mono
+name = Noto Sans Mono CJK TC
 size = 12
 color = #aaaaaaff
 shadow = #000000d0
 background = #000000a0
 
 [info]
-show = yes
+show = no
 padding = 10
 info_timeout = 0
 status_timeout = 3
