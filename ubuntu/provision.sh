@@ -66,11 +66,12 @@ apt-force install \
 apt-force install \
     hyprland xdg-desktop-portal xdg-desktop-portal-hyprland xdg-desktop-portal-gtk \
     hypridle hyprlock hyprpicker waybar foot imv grim slurp wl-clipboard \
-    wf-recorder ydotool rofi rofimoji qalc dunst nwg-look qt6ct
+    wf-recorder ydotool rofi rofi-dev rofimoji qalc libqalculate-dev libtool meson ninja-build \
+    dunst nwg-look qt6ct
 
-# Fonts & Input Method (fcitx5 + Boshiamy)
+# Fonts & Input Method (Ubuntu UI font, Noto CJK TC/JP, FiraCode, fcitx5 + Boshiamy)
 apt-force install \
-    fonts-firacode fonts-font-awesome fonts-noto-color-emoji \
+    fonts-ubuntu fonts-noto-cjk fonts-firacode fonts-font-awesome fonts-noto-color-emoji \
     fcitx5 fcitx5-chinese-addons fcitx5-table-boshiamy fcitx5-config-qt fcitx5-frontend-all
 
 # Desktop apps
@@ -122,6 +123,22 @@ sudo dpkg -i ./apps/bash-argsparse_1.8_all.deb || apt-force -f install
 
 
 #------------------------------------------------------------------------------
+# Ubuntu 26.04 `imv` installs /usr/bin/imv-wayland (no `imv` symlink); expose `imv` on PATH
+if [ -x /usr/bin/imv-wayland ]; then
+    sudo ln -sf /usr/bin/imv-wayland /usr/local/bin/imv
+fi
+
+# Build rofi-calc plugin against Ubuntu 26.04 rofi 2.0 (enables Super tap cycling combi <-> calc)
+if [ ! -f /usr/lib/x86_64-linux-gnu/rofi/calc.so ] && [ ! -f /usr/local/lib/x86_64-linux-gnu/rofi/calc.so ]; then
+    cd-temp
+    git clone --depth=1 https://github.com/svenstaro/rofi-calc.git
+    cd rofi-calc
+    meson setup build --prefix=/usr
+    ninja -C build
+    sudo ninja -C build install
+    cd-before-temp
+fi
+
 # Restore dotfiles & post-installation config
 #------------------------------------------------------------------------------
 chmod +x ./restore.sh
@@ -131,6 +148,7 @@ git config --global credential.helper 'cache --timeout=7200'
 git config --global diff.tool vimdiff
 
 xdg-mime default ranger.desktop inode/directory || true
+xdg-mime default imv.desktop image/png image/jpeg image/gif image/webp image/bmp image/tiff || true
 
 # Disable Ubuntu crash/error reporting
 sudo systemctl mask apport apport-autoreport whoopsie whoopsie.path kerneloops 2>/dev/null || true

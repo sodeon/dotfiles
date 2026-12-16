@@ -94,8 +94,12 @@ osd-align-y=bottom
 # log-file=~/log
 # 4070 Ti
 # hwdec=auto-copy
-# 5070 Ti
-gpu-api=vulkan
+# 5070 Ti (Wayland / Hyprland: opengl avoids mpv 0.41 NVIDIA Vulkan WSI first-frame stall;
+# target-colorspace-hint=no prevents flipping fake-HDR LCD monitor into HDR mode)
+gpu-api=opengl
+gpu-context=wayland
+target-colorspace-hint=no
+pause=no
 hwdec=auto
 # End
 # dither=error-diffusion # Very high GPU usage requirements. Geforce 2070 can handle up to 1440p, not 4K.

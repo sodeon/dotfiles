@@ -15,8 +15,9 @@ LEFT_ALIGN_GAP=256
 SUSPEND_PRE_CMD() { true; }
 
 declare -A F4_ENTRIES=(
-    [1. Visual Studio Code]="code --ozone-platform-hint=wayland --enable-wayland-ime"
-    [2. DaVinci Resolve   ]="/opt/resolve/bin/resolve"
+    [1. Antigravity        ]="/usr/local/bin/antigravity"
+    [2. Visual Studio Code ]="code --ozone-platform-hint=wayland --enable-wayland-ime"
+    [3. DaVinci Resolve    ]="/opt/resolve/bin/resolve"
 )
 declare -A F5_ENTRIES=(
     [Zoom Meeting]="zoom"
@@ -262,6 +263,12 @@ focusWindow() {
         sendKey "ALT" "$navKey"
     elif (isWinActive '^ranger$' || isWinActive '^ranger' ahk_title) && [[ "$direction" == 'left' || "$direction" == 'right' ]]; then
         sendKey "ALT" "$navKey"
+    elif activeWinJson | jq -e '(.grouped | length) > 1' >/dev/null 2>&1; then
+        # Switch stacked/grouped windows with Alt+j/k (or h/l), mirroring i3 stacked behavior
+        case "$direction" in
+            down|right) hyprctl dispatch changegroupactive f >/dev/null ;;
+            up|left)    hyprctl dispatch changegroupactive b >/dev/null ;;
+        esac
     else
         hyprctl dispatch movefocus "$hyprDir" >/dev/null
     fi

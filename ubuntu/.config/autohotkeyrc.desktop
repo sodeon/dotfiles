@@ -14,7 +14,7 @@ WS1_CMD() {
         --enable-zero-copy &
 }
 
-WS4_CMD() { /opt/resolve/bin/resolve & }
+WS4_CMD() { /usr/local/bin/antigravity & }
 
 declare -A WOL_ENTRIES=(
     [1. NAS  ]="wake-mount  nas"

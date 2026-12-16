@@ -1,5 +1,5 @@
 configuration {
-    modi: "drun,run,ssh";
+    modi: "combi,calc";
     combi-modi: "drun,ssh,run";
 	font: "Ubuntu 16";
 	terminal: "footclient";
