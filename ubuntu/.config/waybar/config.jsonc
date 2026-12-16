@@ -19,7 +19,8 @@
         "clock",
         "custom/record",
         "custom/caffeine",
-        "custom/dnd"
+        "custom/dnd",
+        "tray"
     ],
     "hyprland/workspaces": {
         "format": "{name}",
@@ -102,5 +103,9 @@
         "interval": "once",
         "signal": 22,
         "on-click": "toggle-notifications.sh"
+    },
+    "tray": {
+        "icon-size": 16,
+        "spacing": 6
     }
 }

@@ -68,3 +68,7 @@ window#waybar {
 #custom-dnd {
     color: #ff7777;
 }
+
+#tray {
+    padding: 0 6px 0 0;
+}
