@@ -1,0 +1,13 @@
+#!/bin/bash -u
+# Reload Hyprland + Waybar + Dunst (mirrors i3 Alt+Shift+r restart UX without killing terminals)
+hyprctl reload >/dev/null 2>&1 || true
+
+pkill -x waybar 2>/dev/null || true
+pkill -x dunst  2>/dev/null || true
+sleep 0.2
+
+hyprctl dispatch exec waybar >/dev/null 2>&1
+hyprctl dispatch exec dunst  >/dev/null 2>&1
+sleep 0.3
+
+notify-send.sh -t 1000 -r 30 -u low "Reloaded" "Hyprland · Waybar · Dunst"
