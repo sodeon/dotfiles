@@ -93,7 +93,7 @@
         "on-click": "record-screen"
     },
     "custom/caffeine": {
-        "exec": "pgrep -f caffeinate >/dev/null && echo '😎' || echo ''",
+        "exec": "pgrep -x caffeinate >/dev/null && echo '😎' || echo ''",
         "interval": "once",
         "signal": 21
     },

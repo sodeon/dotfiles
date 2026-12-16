@@ -1,0 +1,3 @@
+#!/bin/sh
+# Wayland compatibility shim so `sxiv` commands seamlessly launch native Wayland `imv`
+exec imv "$@"

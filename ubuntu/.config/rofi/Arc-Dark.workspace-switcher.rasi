@@ -43,7 +43,8 @@ window {
     padding:          1em;
 
     // width: 300; // 24" 1080p
-    width: 800; // 32" 4K
+    // width: 800; // 32" 4K X11
+    width: 420; // 27" 4K Wayland @ 1.875x
 }
 mainbox {
     border:  0;
