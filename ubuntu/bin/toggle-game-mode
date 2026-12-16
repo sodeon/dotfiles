@@ -1,71 +1,43 @@
 #!/bin/bash -u
+# Hyprland Game Mode:
+# 1. Enter Hyprland `game` submap (disables all WM hotkeys so they don't clash with games)
+# 2. Switch monitor DDC preset (monitor-control bg) & keyd game profile
+# 3. Disable Waybar/gaps/borders for minimal frame-pacing overhead
+
+STATE_FILE="/tmp/hypr-game-mode"
 cmd=${1-""}
 
-# Game mode:
-# 1. Disable compositor to improve display latency.
-# 2. Disable fractional scaling in X11 which has a larger internal resolution.
-# 3. Overclock GPU (currently done at boot time).
-# 4. Disable keyboard macros to improve latency and reduce context switches.
-
-start-lite-mode() {
-    kill-compositor
-    disable-screen-blanking
-    notify-send.sh -t 5000 -r 19 "Game Mode" "Lite"
-}
-
 start-game-mode() {
-    # export __GL_SHADER_DISK_CACHE_PATH="/mnt/d/wine/gl-cache/$game_name" # exported variables will not be passed to games
-    # export VKD3D_SHADER_CACHE_PATH=/mnt/d/wine/dxvk-cache # has no effect
-    case ${__GL_SHADER_DISK_CACHE_PATH-""} in
-        "")
-            ;;
-        "/mnt/d/wine/gl-cache/")
-            notify-send.sh -u critical "Env Not Customized" "__GL_SHADER_DISK_CACHE_PATH"
-            ;;
-        *)
-            mkdir -p "$__GL_SHADER_DISK_CACHE_PATH"
-            ;;
-    esac
-
-    game_refresh_rate=${game_refresh_rate-"$refresh_rate"}
-    # toggle-nvidia-oc on & > /dev/null
-    kill-compositor
-    disable-screen-blanking
-    # xrandr --output $interface --mode $resolution --scale 1x1    --rate $game_refresh_rate # Disable fractional scaling and return to native display resolution
+    touch "$STATE_FILE"
+    hyprctl --batch "
+        dispatch submap game ;
+        keyword general:gaps_in 0 ;
+        keyword general:gaps_out 0 ;
+        keyword general:border_size 0 ;
+        keyword animations:enabled 0 ;
+        keyword decoration:rounding 0 ;
+        keyword decoration:shadow:enabled 0 ;
+        keyword decoration:blur:enabled 0
+    " >/dev/null
     activate-hotkeys game-mode &
-    # setup-mouse      game-mode &
-    notify-send.sh -t 5000 -r 19 "Game Mode" "Enabled"
+    monitor-control bg >/dev/null 2>&1 && (pkill -RTMIN+11 waybar 2>/dev/null || true) &
+    notify-send.sh -t 4000 -r 19 "Game Mode" "Enabled (Alt+Super+F12 to exit)"
 }
 
 stop-game-mode() {
-    # setup-mouse      &
+    rm -f "$STATE_FILE"
+    hyprctl --batch "dispatch submap reset ; reload" >/dev/null
     activate-hotkeys &
-    enable-screen-blanking
-    start-compositor
-    # xrandr --output $interface --mode $resolution --scale $scale --rate $refresh_rate
-    # toggle-nvidia-oc off & > /dev/null
-    notify-send.sh -t 5000 -r 19 "Game Mode" "Disabled"
+    monitor-control bs >/dev/null 2>&1 && (pkill -RTMIN+11 waybar 2>/dev/null || true) &
+    notify-send.sh -t 4000 -r 19 "Game Mode" "Disabled"
 }
 
-
-source source-display-monitor
-if $is_game_mode; then
-    if [[ $cmd == "on" ]]; then
-        start-game-mode
-    elif [[ $cmd == "lite" ]]; then
-        start-lite-mode
-    else
-        monitor-control bg >/dev/null && (pkill -RTMIN+11 i3blocks &)
-        stop-game-mode
-    fi
+if [[ "$cmd" == "on" ]]; then
+    start-game-mode
+elif [[ "$cmd" == "off" ]]; then
+    stop-game-mode
+elif [[ -f "$STATE_FILE" ]]; then
+    stop-game-mode
 else
-    if [[ $cmd == "off" ]]; then
-        stop-game-mode
-    else
-        monitor-control bg >/dev/null && (pkill -RTMIN+11 i3blocks &)
-        [[ $cmd == "on" ]] \
-            && start-game-mode \
-            || start-lite-mode
-    fi
+    start-game-mode
 fi
-

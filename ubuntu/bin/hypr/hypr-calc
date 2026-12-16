@@ -1,0 +1,7 @@
+#!/bin/bash -u
+# Lightweight calculator using rofi 2.0 + qalc (replaces precompiled rofi calc.so)
+expr=$(rofi -dmenu -p "Calc" -lines 0 -theme Arc-Dark.workspace-switcher.rasi </dev/null || true)
+[[ -z "$expr" ]] && exit 0
+result=$(qalc -t "$expr" 2>&1 || true)
+printf '%s' "$result" | wl-copy
+notify-send.sh -t 4000 -u low "Calc" "$expr = $result"

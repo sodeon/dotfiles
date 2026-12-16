@@ -1,0 +1,13 @@
+#!/bin/bash -u
+# Return working directory of the focused Hyprland window's child shell (replaces xcwd)
+pid=$(hyprctl activewindow -j 2>/dev/null | jq -r '.pid // empty')
+if [[ -n "$pid" && -d "/proc/$pid" ]]; then
+    child=$(pgrep -P "$pid" | tail -n 1 || true)
+    target=${child:-$pid}
+    cwd=$(readlink -f "/proc/$target/cwd" 2>/dev/null || true)
+    if [[ -n "$cwd" && -d "$cwd" ]]; then
+        echo "$cwd"
+        exit 0
+    fi
+fi
+echo "$HOME"

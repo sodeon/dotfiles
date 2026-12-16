@@ -1,257 +1,171 @@
 #!/bin/bash -ue
-cd "$(dirname "$(realpath "$0")")";
+# Ubuntu 26.04 LTS (Resolute) + Hyprland 0.53 single-track provisioning script
+# Idempotent and chroot-safe.
+cd "$(dirname "$(realpath "$0")")"
+
 #------------------------------------------------------------------------------
 # Helpers
 #------------------------------------------------------------------------------
 tmp=/tmp/provision
+IN_CHROOT=0
+if systemd-detect-virt -r >/dev/null 2>&1; then
+    IN_CHROOT=1
+fi
 
 apt-force() {
-    sudo apt --assume-yes "$@" 
+    sudo DEBIAN_FRONTEND=noninteractive apt-get --assume-yes "$@"
 }
 
 cd-temp() {
-    pushd $tmp
+    pushd "$tmp" >/dev/null
 }
 
 cd-before-temp() {
-    while popd; do 
+    while popd >/dev/null 2>&1; do
         :
     done
 }
 
-
-#------------------------------------------------------------------------------
-# Pre-software-installation Config
-#------------------------------------------------------------------------------
-# temporary folder during provisioning
-rm -rf $tmp
-mkdir -p $tmp
+rm -rf "$tmp"
+mkdir -p "$tmp"
 
 
 #------------------------------------------------------------------------------
-# Software installation
+# Software installation (Ubuntu 26.04 LTS native apt)
 #------------------------------------------------------------------------------
-# System update
 apt-force update
-apt list --upgradable
 apt-force upgrade
 
-# Ubuntu 22.04
-#sudo add-apt-repository -y ppa:jonathonf/vim # 22.04: vim/8.2; Latest: vim/9.0
+# Core CLI & development tools
+apt-force install \
+    git gh python3-pip python-is-python3 tealdeer vim-gtk3 \
+    zsh tmux fd-find highlight dos2unix ripgrep fzf bc \
+    htop iftop iotop nmon sysstat btop \
+    ranger libimage-exiftool-perl mediainfo docx2txt odt2txt ffmpegthumbnailer \
+    imagemagick ncdu moreutils tree \
+    curl wget openssh-client traceroute mtr netcat-openbsd \
+    bsdmainutils fastfetch \
+    cmatrix cowsay fortune-mod toilet figlet lolcat \
+    linux-tools-generic linux-tools-common \
+    cmake make build-essential autotools-dev gdb gcc g++ \
+    debian-goodies sshfs evtest hardinfo2 gparted smartmontools \
+    ddcutil lm-sensors unrar 7zip \
+    adb go-mtpfs mtp-tools gphotofs gphoto2 cifs-utils \
+    wakeonlan ethtool jq socat
 
-# From Ubuntu apt
-apt-force install git
-apt-force install python3-pip python-is-python3 # python2
-apt-force install tealdeer # manual that actually helps
-apt-force install vim-gtk3 # vim with clipboard
-apt-force install zsh tmux fd-find highlight dos2unix # cmd utilities and environment (fasd: not fitting into workflow)
-apt-force install ripgrep
-apt-force install fzf
-# apt-force install python-pygments # cat with color
-# pip install pygments # cat with color
-apt-force install htop iftop iotop nmon sysstat btop # cpu/memory, network and disk monitor. sysstat: iostat, mpstat
-apt-force install ranger exiftool mediainfo docx2txt odt2txt ffmpegthumbnailer # file manager
-apt-force install imagemagick # cmd line image format conversion and resize
-# apt-force install taskwarrior # task management tool
-apt-force install ncdu moreutils tree # disk utilities. moreutils: vidir for bulk directory rename/delete/...
-apt-force install curl wget ssh traceroute mtr # network utilities
-apt-force install ncal # calendar
-apt-force install fastfetch # command line splash screen for system info
-apt-force install cmatrix cowsay fortune toilet figlet lolcat # entertainment
-apt-force install linux-tools-generic linux-tools-common # Performance counter (e.g. context switches)
-# apt-force install iperf3 sysbench # Benchmark
-apt-force install cmake make build-essential autotools-dev # build tools
-apt-force install gdb gcc g++ # build tools
+# Desktop foundation, Audio (PipeWire + BT), NTFS, Polkit, AppImage FUSE
+apt-force install \
+    pipewire pipewire-pulse pipewire-alsa pipewire-jack wireplumber \
+    libspa-0.2-bluetooth gstreamer1.0-pipewire bluez \
+    pulseaudio-utils pavucontrol \
+    ntfs-3g polkitd hyprpolkitagent dbus-user-session upower \
+    xdg-utils libnotify-bin x11-xserver-utils libfuse2t64 \
+    mesa-vulkan-drivers vulkan-tools
 
-# From Ubuntu apt - WSL not usable
-# apt-force install aptitude # apt package manager
-apt-force install debian-goodies # ex: To list installed packages by size, "dpigs -H"
-apt-force install rxvt-unicode xsel xclip # xsel/xclip: system clipboard for urxvt
-apt-force install xcwd # xcwd: let terminal opened with working directory of focus window
-apt-force install sshfs
-apt-force install xbindkeys xautomation xdotool xkbset evtest # key mapping and hotkey helpers.
-apt-force install hardinfo # device manager (conveinient tool without using lspci/lscpu/lsusb/lsblk/...)
-apt-force install gparted smartmontools # Disk utilities
-apt-force install ddcutil # monitor brightness control
-apt-force install fonts-firacode fonts-font-awesome fonts-emojione # fonts
-apt-force install fcitx fcitx-m17n fcitx-table-boshiamy # input methods
-apt-force install qbittorrent
-apt-force install qt6ct # Default Qt6 theme selection
-apt-force install pulseaudio-utils pavucontrol # pulse audio gui. Can be used to disable audio device
-apt-force install cmus # music player
-apt-force install mpv socat # video player, socat: socket read/write for remote control mpv
-# apt-force install mcomix # image viewer for file fomats not supported by sxiv (e.g. HEIC used by Apple)
-apt-force install zathura # pdf reader
-apt-force install libreoffice
-apt-force install unrar 7zip # p7zip
-apt-force install adb jmtpfs mtp-tools gphotofs gphoto2 # Mount MTP, PTP device (e.g. phone). Usage: jmtpfs /mnt/phone
-apt-force install cifs-utils # Mount NAS drive
-apt-force install numlockx
-apt-force install wakeonlan ethtool
-# apt-force install blueman
-apt-force install lm-sensors # Hardware sensors. $sensors to read temperatures/voltages
-# sudo apt install light # light: LCD blacklight control for laptop panel. For external monitor, use ddccontrol.
+# Hyprland & native Wayland desktop toolchain
+apt-force install \
+    hyprland xdg-desktop-portal xdg-desktop-portal-hyprland xdg-desktop-portal-gtk \
+    hypridle hyprlock hyprpicker waybar foot imv grim slurp wl-clipboard \
+    wf-recorder ydotool rofi rofimoji qalc dunst nwg-look qt6ct
 
-# From Ubuntu apt - i3
-# apt-force install xautolock # Automatic suspend/lock (marked as legacy, replaced by xidlehook that correctly supports Chrome Youtube)
-apt-force install jq # json parser for i3-msg
-apt-force install dunst # Lightweight notification for i3
-apt-force install rofi rofi-dev qalc # rofi: launcher, rofi-dev: used by rofi plugins, qalc: rofi calculator
-apt-force install lxappearance # Apply GTK theme in i3
-apt-force install flameshot pulsemixer # flameshot: screenshot, pulsemixer: current audio for i3blocks
-apt-force install picom hsetroot # picom: window compositor providing transition/transparency/... effects, hsetroot: set background color
+# Fonts & Input Method (fcitx5 + Boshiamy)
+apt-force install \
+    fonts-firacode fonts-font-awesome fonts-noto-color-emoji \
+    fcitx5 fcitx5-chinese-addons fcitx5-table-boshiamy fcitx5-config-qt fcitx5-frontend-all
 
+# Desktop apps
+apt-force install \
+    qbittorrent cmus mpv zathura libreoffice
+
+# Keyboard/mouse remapping daemon (evdev/uinput)
+apt-force install keyd
+
+# Remove unattended-upgrades
+apt-force purge unattended-upgrades || true
 apt-force autoremove
 
-# oh-my-zsh
-sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)"
 
-cp -rf .oh-my-zsh/plugins/sd ~/.oh-my-zsh/plugins
+#------------------------------------------------------------------------------
+# Shell / Vim / Tmux plugin managers (idempotent)
+#------------------------------------------------------------------------------
+if [ ! -d "$HOME/.oh-my-zsh" ]; then
+    RUNZSH=no CHSH=no sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)" "" --unattended --keep-zshrc
+fi
+mkdir -p "$HOME/.oh-my-zsh/plugins" "${ZSH_CUSTOM:-$HOME/.oh-my-zsh/custom}/plugins"
+cp -rf .oh-my-zsh/plugins/sd "$HOME/.oh-my-zsh/plugins/"
 
-cd-temp
-git clone https://github.com/zsh-users/zsh-syntax-highlighting.git
-cp -rf zsh-syntax-highlighting ${ZSH_CUSTOM:-~/.oh-my-zsh/custom}/plugins/zsh-syntax-highlighting
-chmod 755 ~/.oh-my-zsh/custom/plugins/zsh-syntax-highlighting
-cd-before-temp
+if [ ! -d "${ZSH_CUSTOM:-$HOME/.oh-my-zsh/custom}/plugins/zsh-syntax-highlighting" ]; then
+    cd-temp
+    git clone --depth=1 https://github.com/zsh-users/zsh-syntax-highlighting.git
+    cp -rf zsh-syntax-highlighting "${ZSH_CUSTOM:-$HOME/.oh-my-zsh/custom}/plugins/zsh-syntax-highlighting"
+    chmod 755 "${ZSH_CUSTOM:-$HOME/.oh-my-zsh/custom}/plugins/zsh-syntax-highlighting"
+    cd-before-temp
+fi
 
-# vim/gvim
-curl -fLo ~/.vim/autoload/plug.vim --create-dirs https://raw.githubusercontent.com/junegunn/vim-plug/master/plug.vim
+if [ ! -f "$HOME/.vim/autoload/plug.vim" ]; then
+    curl -fLo "$HOME/.vim/autoload/plug.vim" --create-dirs https://raw.githubusercontent.com/junegunn/vim-plug/master/plug.vim
+fi
 
-# tmux
-mkdir -p ~/.tmux/plugins
-git clone https://github.com/tmux-plugins/tpm ~/.tmux/plugins/tpm
+if [ ! -d "$HOME/.tmux/plugins/tpm" ]; then
+    mkdir -p "$HOME/.tmux/plugins"
+    git clone --depth=1 https://github.com/tmux-plugins/tpm "$HOME/.tmux/plugins/tpm"
+fi
 
-# MISC app setup
-tldr -u # Build TLDR database
-#sudo mv /usr/lib/x86_64-linux-gnu/urxvt/perl/confirm-paste /usr/lib/x86_64-linux-gnu/urxvt/perl/confirm-paste.bak # Ubuntu 22.04 adds confirm-paste into "default" URXVT perl extensions
+# Set zsh as default shell
+sudo chsh -s "$(which zsh)" "$USER" || true
 
-#
-# Bash library
-#
-# Argument parsing
-sudo dpkg -i ./apps/bash-argsparse_1.8_all.deb
+# Build TLDR cache (best-effort)
+tldr -u || true
 
-# i3
-apt-force install i3blocks i3
-#apt-force install i3blocks # Must put in front of i3-gaps installation. If put after, apt will install vanilla i3 and overwrite i3-gaps
-#/usr/lib/apt/apt-helper download-file https://debian.sur5r.net/i3/pool/main/s/sur5r-keyring/sur5r-keyring_2023.02.18_all.deb keyring.deb SHA256:a511ac5f10cd811f8a4ca44d665f2fa1add7a9f09bef238cdfad8461f5239cc4
-#sudo apt install ./keyring.deb
-#echo "deb http://debian.sur5r.net/i3/ $(grep '^DISTRIB_CODENAME=' /etc/lsb-release | cut -f2 -d=) universe" | sudo tee /etc/apt/sources.list.d/sur5r-i3.list
-# cd-temp
-# apt-force install libxcb1-dev libxcb-keysyms1-dev libpango1.0-dev \
-#           libxcb-util0-dev libxcb-icccm4-dev libyajl-dev \
-#           libstartup-notification0-dev libxcb-randr0-dev \
-#           libev-dev libxcb-cursor-dev libxcb-xinerama0-dev \
-#           libxcb-xkb-dev libxkbcommon-dev libxkbcommon-x11-dev \
-#           autoconf libxcb-xrm0 libxcb-xrm-dev automake libxcb-shape0-dev meson
-# git clone https://github.com/i3/i3 i3
-# cd i3
-# git checkout stable
-# rm -rf build/ && mkdir -p build && cd build
-# meson ..
-# ninja
-# sudo meson install
-# cd-before-temp
-
-# uncluter: auto hide mouse after inactive using it, use pre-built binary
-#    https://github.com/Airblader/unclutter-xfixes
-sudo install -Dm 0755 ./apps/unclutter /usr/bin/
-
-# Automatic suspend (xidlehook)
-sh <(curl -L https://nixos.org/nix/install) # Install nix
-if [ -e $HOME/.nix-profile/etc/profile.d/nix.sh ]; then . $HOME/.nix-profile/etc/profile.d/nix.sh; fi # Load nix executable path
-nix-env -iA nixpkgs.xidlehook # Install xidlehook
-
-# Set urxvt as default terminal
-echo 2 | sudo update-alternatives --config x-terminal-emulator # select urxvt as default terminal
-
-# sxiv: image viewer
-# https://github.com/muennich/sxiv.git
-#       Re-compile dependency: libimlib2-dev libxft-dev libexif-dev
-cd apps/sxiv
-sudo make install
-cd -
+# Bash argument parsing library
+sudo dpkg -i ./apps/bash-argsparse_1.8_all.deb || apt-force -f install
 
 
 #------------------------------------------------------------------------------
-# Remove Ubuntu installed software
+# Restore dotfiles & post-installation config
 #------------------------------------------------------------------------------
-# Ubuntu auto-update (this service does not work in i3)
-apt-force purge unattended-upgrades
+chmod +x ./restore.sh
+./restore.sh "${DOTFILES_MACHINE:-desktop}"
 
-
-#------------------------------------------------------------------------------
-# Post-software-installation Config
-#------------------------------------------------------------------------------
-# restore dot files
-chmod +x ./restore.sh && ./restore.sh
-
-# git
 git config --global credential.helper 'cache --timeout=7200'
 git config --global diff.tool vimdiff
 
-# Use ranger as default file manager (By default, xdg-open is the command to open file/folder with appropriate application)
-# Go to /usr/share/applications and look inside its entries to find the mime types
-# Check current default application: xdg-mime query default inode/directory
-xdg-mime default ranger.desktop inode/directory
+xdg-mime default ranger.desktop inode/directory || true
 
-# Disable error reporting
-sudo systemctl mask apport apport-autoreport # Program crash report
-sudo systemctl mask whoopsie whoopsie.path # Ubuntu error reporting
-sudo systemctl mask kerneloops # Kernel debug message reporting
+# Disable Ubuntu crash/error reporting
+sudo systemctl mask apport apport-autoreport whoopsie whoopsie.path kerneloops 2>/dev/null || true
 
-# Additional fonts
-# TODO: Add more fonts (e.g. Fira Code Nerd)
-cd-temp
-git clone https://github.com/Znuff/consolas-powerline.git
-mkdir -p ~/.fonts
-cp -rf ./consolas-powerline/*.ttf ~/.fonts
-fc-cache -f -v # rebuild font cache
-cd-before-temp
+# Additional fonts (skip if already present in shared ~/.fonts)
+if [ ! -d "$HOME/.fonts" ] || [ -z "$(ls -A "$HOME/.fonts" 2>/dev/null)" ]; then
+    cd-temp
+    git clone --depth=1 https://github.com/Znuff/consolas-powerline.git
+    mkdir -p "$HOME/.fonts"
+    cp -rf ./consolas-powerline/*.ttf "$HOME/.fonts/"
+    cd-before-temp
+fi
+fc-cache -f || true
 
-# Enable command line LCD panel backlight control
-sudo usermod -a -G video $USER
-sudo usermod -a -G i2c   $USER
-sudo usermod -a -G disk  $USER
+# Hardware group memberships (DDC backlight, disks, uinput/ydotool)
+sudo usermod -a -G video,i2c,disk,input "$USER"
+echo 'KERNEL=="uinput", GROUP="input", MODE="0660", OPTIONS+="static_node=uinput"' \
+    | sudo tee /etc/udev/rules.d/99-uinput.rules >/dev/null
 
-# # evcape (xcape equivalent, but works in both X11 and Wayland)
-# apt-force install python3-evdev python3-pyudev python3-six
-# cd-temp
-# git clone https://github.com/wbolster/evcape
-# sudo cp -f ./evcape/evcape.py /usr/local/bin
-# cd-before-temp
-# sudo addgroup --system uinput
-# sudo adduser $USER input
-# sudo adduser $USER uinput
-# sudo mkdir -p /etc/udev/rules.d/
-# echo 'KERNEL=="uinput", GROUP="uinput", MODE:="0660"' | sudo tee /etc/udev/rules.d/99-uinput.rules > /dev/null
-# # sudo echo uinput > /etc/modules-load.d/uinput.conf
-# # systemctl --user enable evcape
+# Keyboard/mouse keyd setup
+./apps/keyboard-config/install.sh
+sudo systemctl enable keyd.service
+if [ "$IN_CHROOT" -eq 0 ]; then
+    sudo systemctl restart keyd.service || true
+fi
 
-# Keyboard setup
-cd-temp
-git clone https://github.com/rvaiya/keyd
-cd keyd
-make && sudo make install
-cd-before-temp
-sudo ./apps/keyboard-config/install.sh # Copied keyd configs only
-sudo systemctl enable keyd.timer
-#sudo systemctl start keyd
+# Enable ydotoold user service for Hyprland mouse hyperscroll (F13/F14)
+mkdir -p "$HOME/.config/systemd/user/default.target.wants"
+ln -sf "$HOME/.config/systemd/user/ydotoold.service" "$HOME/.config/systemd/user/default.target.wants/ydotoold.service"
 
 
 #------------------------------------------------------------------------------
 # Clean up
 #------------------------------------------------------------------------------
-# remove provision temp folder
-rm -rf $tmp
+rm -rf "$tmp"
 
-
-#------------------------------------------------------------------------------
-# What to do next messages
-#------------------------------------------------------------------------------
-figlet "Success"
-echo "* ./post-provision-note.txt: Non-scripted optional provisions"
-# echo "* ./optional/: Scripted optional provision"
-echo "* ../usage/: Software documentation"
-echo ""
+figlet "Success" || echo "=== Success ==="
 echo "* Reboot system for new settings to take effect."

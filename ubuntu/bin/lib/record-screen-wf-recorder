@@ -1,0 +1,39 @@
+#!/bin/bash -u
+# Wayland screen recorder using wf-recorder (replaces X11 ximagesrc gstreamer pipeline)
+config="$HOME/.config/record-screen.rc"
+[ -f "$config" ] && source "$config"
+
+FPS=${FPS:-30}
+dst=${DST:-""}
+if [[ -z "$dst" ]]; then
+    file_name="recording-$(date '+%Y-%m-%d_%H:%M:%S').mp4"
+    if [ -d "$HOME/Videos/Streaming" ]; then
+        dst="$HOME/Videos/Streaming/$file_name"
+    elif [ -d "$HOME/Videos" ]; then
+        dst="$HOME/Videos/$file_name"
+    else
+        dst="$HOME/$file_name"
+    fi
+fi
+
+# Toggle stop if wf-recorder is already running
+if pgrep -x wf-recorder >/dev/null; then
+    pkill -SIGINT -x wf-recorder
+    sleep 0.3
+    pkill -RTMIN+20 waybar 2>/dev/null || true
+    notify-send.sh -t 5000 -r 20 -u low "Recording Done" "$(dirname "$dst")"
+    exit 0
+fi
+
+audio_arg=""
+default_sink=$(pactl get-default-sink 2>/dev/null || true)
+if [[ -n "$default_sink" ]]; then
+    audio_arg="--audio=${default_sink}.monitor"
+fi
+
+notify-send.sh -r 20 -t 2000 -u low "Start Recording" "$(basename "$dst")"
+wf-recorder -r "$FPS" $audio_arg -f "$dst" &
+sleep 0.2
+pkill -RTMIN+20 waybar 2>/dev/null || true
+wait
+pkill -RTMIN+20 waybar 2>/dev/null || true

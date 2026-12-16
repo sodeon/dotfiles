@@ -1,0 +1,70 @@
+/* Minimalist pure-black Waybar mirroring i3bar + i3blocks.conf.desktop */
+* {
+    border: none;
+    border-radius: 0;
+    font-family: Ubuntu, "FiraCode Nerd Font", sans-serif;
+    font-size: 13px;
+    min-height: 0;
+}
+
+window#waybar {
+    background-color: #000000;
+    color: #ffffff;
+}
+
+#workspaces button {
+    padding: 0 8px;
+    background-color: #000000;
+    color: #676e7d;
+}
+
+#workspaces button.active {
+    color: #ffffff;
+    font-weight: bold;
+}
+
+#workspaces button.urgent {
+    color: #ff7777;
+}
+
+#submap {
+    color: #ff7777;
+    font-weight: bold;
+    padding: 0 6px;
+}
+
+#window {
+    color: #aadddd;
+}
+
+#custom-net {
+    color: #888888;
+}
+
+#custom-mem,
+#custom-cpu,
+#clock {
+    color: #ffffff;
+}
+
+#custom-brightness,
+#pulseaudio {
+    color: #66ff66;
+}
+
+#pulseaudio.muted {
+    color: #888888;
+}
+
+#custom-record {
+    color: #cc4444;
+    font-weight: bold;
+}
+
+#custom-caffeine {
+    color: #44aadd;
+}
+
+#custom-dnd {
+    color: #ff7777;
+}

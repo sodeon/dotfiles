@@ -1,0 +1,45 @@
+#!/bin/bash -u
+# Lightweight Hyprland socket2 event listener (replaces i3-watch-window)
+# Purpose: avoid landing on dead empty workspaces when closing the last tiled window.
+#   - On Workspace 2 (Term): auto-relaunch footclient if empty.
+#   - On other workspaces: jump back to previous workspace (fallback to WS 2).
+
+SOCK="$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/.socket2.sock"
+[[ -S "$SOCK" ]] || exit 1
+
+is_ws_empty() {
+    local ws_id=$1
+    local count
+    count=$(hyprctl clients -j | jq --argjson id "$ws_id" '
+        [.[] | select(.workspace.id == $id and (.pinned | not))] | length
+    ')
+    [[ "$count" -eq 0 ]]
+}
+
+handle_close() {
+    local ws_id
+    ws_id=$(hyprctl activeworkspace -j | jq -r '.id')
+    [[ "$ws_id" -le 0 ]] && return 0
+
+    if is_ws_empty "$ws_id"; then
+        if [[ "$ws_id" -eq 2 ]]; then
+            footclient &
+        else
+            sleep 0.05
+            hyprctl dispatch workspace previous >/dev/null
+            local new_ws
+            new_ws=$(hyprctl activeworkspace -j | jq -r '.id')
+            if is_ws_empty "$new_ws"; then
+                hyprctl dispatch workspace 2 >/dev/null
+            fi
+        fi
+    fi
+}
+
+socat -U - "UNIX-CONNECT:$SOCK" | while IFS= read -r line; do
+    case "$line" in
+        closewindow\>\>*)
+            handle_close
+            ;;
+    esac
+done

@@ -1,38 +1,19 @@
 #!/bin/bash -ue
-cd $(dirname "$(realpath "$0")")
+cd "$(dirname "$(realpath "$0")")"
 
-sudo cp keyd/systemd/* /etc/systemd/system
-sudo cp keyd/helpers/* /usr/local/bin
+sudo cp keyd/systemd/* /etc/systemd/system/
+sudo cp keyd/helpers/* /usr/local/bin/
 
-cp -rf ../../.config/keyd $HOME/.config
-mkdir -p  $HOME/bin && cp ../../bin/activate-hotkeys $HOME/bin
+mkdir -p "$HOME/.config/keyd" "$HOME/bin"
+cp -a ../../.config/keyd/. "$HOME/.config/keyd/"
+cp -f ../../bin/activate-hotkeys "$HOME/bin/activate-hotkeys"
 
-sudo rm -rf /etc/keyd                       && sudo ln -s $HOME/.config/keyd         /etc/keyd
-sudo rm -rf /usr/local/bin/activate-hotkeys && sudo ln -s $HOME/bin/activate-hotkeys /usr/local/bin
+sudo rm -rf /etc/keyd                       && sudo ln -s "$HOME/.config/keyd"         /etc/keyd
+sudo rm -rf /usr/local/bin/activate-hotkeys && sudo ln -s "$HOME/bin/activate-hotkeys" /usr/local/bin/activate-hotkeys
 
-# As of 2024/10/22, keyd 2.5 has trouble matching mouse
-sudo cp keyd.2.4.2 /usr/local/bin/keyd
+# Prefer apt-installed keyd (/usr/bin/keyd, v2.5.0 on Ubuntu 26.04).
+# If mouse matching (`m:`) exhibits regressions on 2.5.0, uncomment the fallback below:
+# sudo cp keyd.2.4.2 /usr/local/bin/keyd
 
-# sudo addgroup --system keyd
-sudo groupadd keyd
-sudo adduser $USER keyd
-# sudo usermod -a -G keyd $USER
-
-
-#------------------------------------------------------------------------------
-# Documentation:
-# xkb 
-# - https://unix.stackexchange.com/questions/60235/mapping-super-keys-to-control-without-xmodmap
-# - https://superuser.com/questions/1329358/getting-xkb-remaped-arrow-keys-iso-level3-shift-hjkl-to-work-properly-with-t
-# keysyms
-# - /usr/include/X11/XF86keysym.h
-# Current xkb settings
-# - $setxkbmap -print -verbose 10 # symbols = pc + us + inet
-#------------------------------------------------------------------------------
-# sudo cp evdev               /usr/share/X11/xkb/keycodes
-# sudo cp evdev.lst           /usr/share/X11/xkb/rules
-# sudo cp {pc,us,inet,altwin} /usr/share/X11/xkb/symbols
-
-# sudo cp 90-keyboards.rules /etc/udev/rules.d
-# sudo cp 99-keyboard.conf   /etc/X11/xorg.conf.d
-
+sudo groupadd -f keyd
+sudo usermod -a -G keyd "$USER"

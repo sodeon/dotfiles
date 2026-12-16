@@ -1,0 +1,55 @@
+#!/bin/bash -u
+# Fold/expand status helper for Waybar (preserves i3block-{cpu,mem,net} icon toggle UX)
+kind=${1-}
+action=${2-}
+token="/tmp/waybar-stat-$kind"
+
+if [[ "$action" == "toggle" ]]; then
+    if [[ -f "$token" ]]; then
+        rm -f "$token"
+    else
+        touch "$token"
+    fi
+    exit 0
+fi
+
+case "$kind" in
+    cpu)
+        if [[ -f "$token" ]]; then
+            cpu_stat 1 | head -n 1
+        else
+            echo "⚛"
+        fi
+        ;;
+    mem)
+        if [[ -f "$token" ]]; then
+            mem_stat
+        else
+            echo "⛁"
+        fi
+        ;;
+    net)
+        if [[ -f "$token" ]]; then
+            iface=$(ip route show default 2>/dev/null | awk '{print $5; exit}')
+            if [[ -n "$iface" && -r "/sys/class/net/$iface/statistics/rx_bytes" ]]; then
+                rx1=$(cat "/sys/class/net/$iface/statistics/rx_bytes")
+                tx1=$(cat "/sys/class/net/$iface/statistics/tx_bytes")
+                sleep 1
+                rx2=$(cat "/sys/class/net/$iface/statistics/rx_bytes")
+                tx2=$(cat "/sys/class/net/$iface/statistics/tx_bytes")
+                awk -v r="$((rx2-rx1))" -v t="$((tx2-tx1))" '
+                    function fmt(b){
+                        if(b>=1048576) return sprintf("%.1fM", b/1048576);
+                        if(b>=1024)    return sprintf("%.0fK", b/1024);
+                        return sprintf("%dB", b);
+                    }
+                    BEGIN { printf "↓%s ↑%s\n", fmt(r), fmt(t); }
+                '
+            else
+                echo "offline"
+            fi
+        else
+            echo "☎"
+        fi
+        ;;
+esac

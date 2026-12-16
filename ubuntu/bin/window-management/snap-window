@@ -1,47 +1,56 @@
 #!/bin/bash -ue
-
+# Snap focused floating window to screen corner/center on Hyprland (exact logical coordinates)
 direction=${1-}
 
-# Get window/display geometry
-displayGeometry() { echo `xdotool getdisplaygeometry`; }
-windowPosition()  { echo `xdotool getactivewindow getwindowgeometry | grep Position | sed -r 's/^\s*Position:\s*//' | sed -r 's/ \(.*$//' | sed -r 's/,/ /'`; }
-windowGeometry()  { echo `xdotool getactivewindow getwindowgeometry | grep Geometry | sed -r 's/^\s*Geometry:\s*//' | sed -r 's/x/ /'`; }
+win_json=$(hyprctl activewindow -j)
+is_floating=$(echo "$win_json" | jq -r '.floating // false')
+[[ "$is_floating" == "true" ]] || exit 0
 
-read displayWidth displayHeight <<< $(displayGeometry)
-read width height <<< $(windowGeometry)
-read x y <<< $(windowPosition)
+read -r x y width height mon_id <<< "$(echo "$win_json" | jq -r '"\(.at[0]) \(.at[1]) \(.size[0]) \(.size[1]) \(.monitor)"')"
 
-# Calculate bottom right coordinate
-let newX="$displayWidth  - $width"
-let newY="$displayHeight - $height"
+mon_json=$(hyprctl monitors -j | jq --argjson id "$mon_id" '.[] | select(.id == $id)')
+read -r mon_x mon_y mon_w mon_h scale reserved_top <<< "$(echo "$mon_json" | jq -r '"\(.x) \(.y) \(.width) \(.height) \(.scale) \(.reserved[1])"')"
 
-# Original behavior for up/dow/left/right snap is changing snap direction coordinate only.
-# However, there is a bug in xdotool that changing window position does not account for window border width (https://github.com/jordansissel/xdotool/issues/115).
-# Current snap direction behavior will always snap to a particular corner.
-case $direction in
-    "left")
-        newX=0
-        [[ `expr $y + $height / 2` -le `expr $displayHeight / 2` ]] && newY=0
+# Logical dimensions under fractional scaling
+logical_w=$(awk -v w="$mon_w" -v s="$scale" 'BEGIN { printf "%d", w / s }')
+logical_h=$(awk -v h="$mon_h" -v s="$scale" 'BEGIN { printf "%d", h / s }')
+
+top_y=$((mon_y + reserved_top))
+right_x=$((mon_x + logical_w - width))
+bottom_y=$((mon_y + logical_h - height))
+mid_x=$((mon_x + logical_w / 2))
+mid_y=$((mon_y + logical_h / 2))
+win_cx=$((x + width / 2))
+win_cy=$((y + height / 2))
+
+newX=$right_x
+newY=$bottom_y
+
+case "$direction" in
+    left)
+        newX=$mon_x
+        [[ $win_cy -le $mid_y ]] && newY=$top_y
         ;;
-    "down")
-        [[ `expr $x + $width  / 2` -le `expr $displayWidth  / 2` ]] && newX=0
+    right)
+        newX=$right_x
+        [[ $win_cy -le $mid_y ]] && newY=$top_y
         ;;
-    "up")
-        [[ `expr $x + $width  / 2` -le `expr $displayWidth  / 2` ]] && newX=0
-        newY=0
+    up)
+        [[ $win_cx -le $mid_x ]] && newX=$mon_x
+        newY=$top_y
         ;;
-    "right")
-        [[ `expr $y + $height / 2` -le `expr $displayHeight / 2` ]] && newY=0
+    down)
+        [[ $win_cx -le $mid_x ]] && newX=$mon_x
+        newY=$bottom_y
         ;;
-    "center")
-        newX=`expr $newX / 2`
-        newY=`expr $newY / 2`
+    center)
+        newX=$((mon_x + (logical_w - width) / 2))
+        newY=$((top_y + (logical_h - reserved_top - height) / 2))
         ;;
     "")
-        # If no direction is provided, snap to nearest corner. Use center of mass to determine which corner to snap.
-        [[ `expr $x + $width  / 2` -le `expr $displayWidth  / 2` ]] && newX=0
-        [[ `expr $y + $height / 2` -le `expr $displayHeight / 2` ]] && newY=0
+        [[ $win_cx -le $mid_x ]] && newX=$mon_x
+        [[ $win_cy -le $mid_y ]] && newY=$top_y
         ;;
 esac
 
-xdotool getactivewindow windowmove $newX $newY
+hyprctl dispatch moveactive "exact $newX $newY" >/dev/null

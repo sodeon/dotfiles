@@ -1,21 +1,21 @@
 #!/bin/bash
 #-----------------------------------------------------------------------------------------------
-# Sensible default variables and overrides
+# Purpose-driven Hyprland edition of autohotkey
+# Replaces xdotool/xprop/xte/i3-msg with hyprctl JSON + sendshortcut + native Wayland tools
 #-----------------------------------------------------------------------------------------------
 VOLUME_STEP=4
-
 NOTIFICATION_TIMEOUT=1050
-# NOTIFICATION_TIMEOUT=1400
-ROFI_STYLES="-dmenu  -no-fixed-num-lines -me-select-entry MouseSecondary -me-accept-entry MousePrimary -theme Arc-Dark.workspace-switcher.rasi"
-BROWSER_WIN_CLASS="Google-chrome"
-
+ROFI_STYLES="-dmenu -no-fixed-num-lines -me-select-entry MouseSecondary -me-accept-entry MousePrimary -theme Arc-Dark.workspace-switcher.rasi"
+BROWSER_WIN_CLASS="vivaldi-stable|Vivaldi-stable|Google-chrome|google-chrome|firefox"
+TERM_WIN_CLASS="foot|footclient"
 BT_QUICK_CONNECT_DEVICE='WH-1000XM6'
+TOGGLE_HGAP=128
+LEFT_ALIGN_GAP=256
 
 SUSPEND_PRE_CMD() { true; }
 
 declare -A F4_ENTRIES=(
-    # [2. Gyroflow          ]="Gyroflow"
-    [1. Visual Studio Code]="code --disable-gpu --force-device-scale-factor=2" # Disable GPU acceleration for VSCode. It has less memory footprint and better UI responsiveness on my machines.
+    [1. Visual Studio Code]="code --ozone-platform-hint=wayland --enable-wayland-ime"
     [2. DaVinci Resolve   ]="/opt/resolve/bin/resolve"
 )
 declare -A F5_ENTRIES=(
@@ -25,10 +25,9 @@ declare -A F10_ENTRIES=(
     [1. PC Gaming          ]=lutris
     [2. Retro Arcade       ]=mame
     [3. Moonlight Streaming]=moonlight
-     # "ppsspp" "desmune"
 )
 declare -A POWER_ENTRIES=(
-    [1. Display Standby]="xset dpms force off"
+    [1. Display Standby]="hyprctl dispatch dpms off"
     [2. Suspend        ]="systemctl suspend"
     [3. Reboot         ]="reboot"
     [4. Shutdown       ]="shutdown -h now"
@@ -36,7 +35,6 @@ declare -A POWER_ENTRIES=(
 declare -A BLUETOOTH_ENTRIES=(
     [1. Power On/Off           ]="toggle-bluetooth"
     [2. WH-1000XM6 Conn/Disconn]="toggle-bluetooth device WH-1000XM6"
-    # [2. $BT_QUICK_CONNECT_DEVICE Conn/Disconn]="bluetooth-quick-connect"
 )
 if [ -f /tmp/connect-phonecam-ready ]; then
     declare -A WIFI_ENTRIES=(
@@ -55,245 +53,188 @@ declare -A WOL_ENTRIES=(
 declare -A MOUSE_PROFILE_ENTRIES=(
     [1. Home/Office  ]="setup-mouse"
     [2. Game         ]="setup-mouse game-mode"
-    # [3. Battery Level]="setup-mouse battery-level"
 )
 declare -A QUICK_COMMAND_ENTRIES=(
-    [Battery Levels]="setup-mouse battery-level"
-    # [Clear Mods    ]="clear-keydown-mods"
-    # [Web Browser   ]="F1"
+    [1. Battery Levels]="setup-mouse battery-level"
+    [2. Toggle HDR    ]="toggle-hdr"
+    [3. Calculator    ]="hypr-calc"
+    [4. Emoji Picker  ]="rofimoji"
 )
-
 declare -A COLOR_PICKER_ENTRIES=(
     [Color Picker]="color-picker"
 )
 
-# Default overrides
-source $HOME/.config/autohotkeyrc
+# Machine overrides
+[ -f "$HOME/.config/autohotkeyrc" ] && source "$HOME/.config/autohotkeyrc"
 
 
 #-----------------------------------------------------------------------------------------------
-# Autohotkey library
+# Hyprland Window & Shortcut Helpers
 #-----------------------------------------------------------------------------------------------
-activeWinId() {
-    windowId=`xdotool getactivewindow`
-    result=$?
-    echo $windowId
-    return $result
+activeWinJson() {
+    hyprctl activewindow -j 2>/dev/null
 }
 
-# @param class/title name
-# @param ahk_title
+activeWinClass() {
+    activeWinJson | jq -r '.class // ""'
+}
+
+activeWinTitle() {
+    activeWinJson | jq -r '.title // ""'
+}
+
+# @param regex pattern
+# @param mode: empty => class, "ahk_title" => title, "ahk_command" => class or title
 isWinActive() {
-    if [[ -z ${2-} ]]; then # class
-        xprop -id $(xdotool getactivewindow) | grep -q WM_CLASS.*=.*$1
-        return $?
-    elif [[ ${2-} == "ahk_command" ]]; then
-        # xprop -id $(xdotool getactivewindow) | grep WM_COMMAND | xargs -I _ notify-send _
-        xprop -id $(xdotool getactivewindow) | grep -q WM_COMMAND.*=.*$1
-        return $?
-    else # ahk_title
-        title=`xdotool getactivewindow getwindowname`
-        if echo $title | grep -E $1; then
-            return 0
-        else
-            return 1
-        fi
-    fi
-}
-
-# @param class name
-winExist() {
-    xdotool search --class $1
-    return $?
-}
-
-winActivate() {
-    if [[ -z ${2-} ]]; then
-        xdotool search --class $1 windowactivate
+    local pattern="$1"
+    local mode="${2-}"
+    if [[ -z "$mode" ]]; then
+        activeWinClass | grep -qE "$pattern"
+    elif [[ "$mode" == "ahk_command" ]]; then
+        activeWinJson | jq -r '"\(.class // "") \(.title // "")"' | grep -qE "$pattern"
     else
-        xdotool search --name  $1 windowactivate
+        activeWinTitle | grep -qE "$pattern"
     fi
 }
 
-isActiveWinFloating() {
-    xprop -id $(xdotool getactivewindow) | grep -q "WM_STATE.*STICKY"
-}
-
-isWorkspaceEmpty() {
-    (! xdotool getactivewindow) || isActiveWinFloating
+isFullscreen() {
+    local fs
+    fs=$(activeWinJson | jq -r '.fullscreen // 0')
+    [[ "$fs" -ne 0 ]]
 }
 
 hasMultipleWindows() {
-    cur_id=$(xdotool getactivewindow)
-    i3-msg "focus left"
-    new_id=$(xdotool getactivewindow)
-    if [[ $cur_id == $new_id ]]; then
-        return 1
-    else
-        i3-msg "focus right"
-        return 0
-    fi
+    local ws_id count
+    ws_id=$(hyprctl activeworkspace -j | jq -r '.id')
+    count=$(hyprctl clients -j | jq --argjson id "$ws_id" '[.[] | select(.workspace.id == $id and (.floating | not))] | length')
+    [[ "$count" -gt 1 ]]
 }
 
 isWebVideo() {
-    isWinActive '\sYouTube' ahk_title || isWinActive '\sTwitch' ahk_title || isWinActive '_哔哩哔哩_bilibili' ahk_title || isWinActive '^Netflix' ahk_title
+    isWinActive '\sYouTube|\sTwitch|_哔哩哔哩_bilibili|^Netflix' ahk_title
 }
 
-# xdotool with the ability to bypass i3 keygrabbing
-xdotool-forward() {
-    i3-msg 'mode " "'
-    xdotool $@
-    i3-msg 'mode "default"'
-}
-
-xte-mode() {
-    xte 'keyup Alt_L' 'keyup Super_L' "$@"
-    # xte 'keyup ISO_Level3_Shift' "$@" 'keydown ISO_Level3_Shift'
+# Send shortcut directly to currently focused window via compositor (no xte/ydotool races)
+sendKey() {
+    local mods="$1"
+    local key="$2"
+    hyprctl dispatch sendshortcut "$mods, $key," >/dev/null
 }
 
 wake-on-lan() {
-    machine=$1
+    local machine=$1
     notify-send.sh -t 0 -r 19 -u low "Waiting For Remote" "$machine"
-    if ping -c1 $machine; then
+    if ping -c1 "$machine"; then
         notify-send.sh -t 2000 -r 19 -u low "Already Awake" "$machine"
         return 0
     fi
-    if !(wol $machine); then
+    if ! wol "$machine"; then
         notify-send.sh -t 5000 -r 19 -u critical "Wake Up Failed" "$machine"
         return 1
     fi
-    for i in {1..25}; do # around 75 seconds timeout counter
-        if ping -c1 $machine; then
-            notify-send.sh -t $NOTIFICATION_TIMEOUT -r 19 -u low "$machine Awakened"
-            return
+    for _ in {1..25}; do
+        if ping -c1 "$machine"; then
+            notify-send.sh -t "$NOTIFICATION_TIMEOUT" -r 19 -u low "$machine Awakened"
+            return 0
         fi
     done
-    notify-send.sh -t $NOTIFICATION_TIMEOUT -r 19 -u critical "Remote Timeout" $machine
+    notify-send.sh -t "$NOTIFICATION_TIMEOUT" -r 19 -u critical "Remote Timeout" "$machine"
     return 1
 }
 
 simple-rofi() {
     local title="$1"; shift
     local width="$1"; shift
-    declare -n local entries=$1 # local entries=($@) # Bash does not support array function argument. Use $entries variable name to hack/pass the $entries to function
+    declare -n _entries=$1
 
-    # Sort rofi entries. Bash associative array key sequence is random
     local pre_sort=""
-    for entry in "${!entries[@]}"; do
-        pre_sort=$pre_sort"$entry\n"
+    for entry in "${!_entries[@]}"; do
+        pre_sort+="$entry\n"
     done
-    local rofiEntries=`printf "$pre_sort" | sort -k 1 -n`
+    local rofiEntries
+    rofiEntries=$(printf "%b" "$pre_sort" | sort -k 1 -n)
 
-    selection=`printf "$rofiEntries" | rofi -p "$title" -i -width -$width $ROFI_STYLES`
-    [ -z $selection ] && return 1
-    ${entries["$selection"]}
+    local selection
+    selection=$(printf "%s\n" "$rofiEntries" | rofi -p "$title" -i $ROFI_STYLES)
+    [[ -z "$selection" ]] && return 1
+    eval "${_entries["$selection"]}"
 }
 
 
 #-----------------------------------------------------------------------------------------------
-# Shortcut implementation
+# App-aware Typing & Navigation Shortcuts (using Hyprland sendshortcut)
 #-----------------------------------------------------------------------------------------------
 previousWord() {
-	if isWinActive ^ranger: ahk_title; then
-        xte-mode 'keyup r' 'keydown Alt_L'     'key Left'  'keyup Alt_L'
+    if isWinActive '^ranger' ahk_title || isWinActive '^ranger$'; then
+        sendKey "ALT" "Left"
     else
-        xte-mode 'keyup r' 'keydown Control_L' 'key Left'  'keyup Control_L'
+        sendKey "CTRL" "Left"
     fi
 }
 
 nextWord() {
-	if isWinActive ^ranger: ahk_title; then
-        xte-mode 'keyup t' 'keydown Alt_L'     'key Right' 'keyup Alt_L'
+    if isWinActive '^ranger' ahk_title || isWinActive '^ranger$'; then
+        sendKey "ALT" "Right"
     else
-        xte-mode 'keyup t' 'keydown Control_L' 'key Right' 'keyup Control_L'
+        sendKey "CTRL" "Right"
     fi
 }
 
 deleteWord() {
-	if isWinActive URxvt; then
-        xte-mode 'keyup p' 'keydown Control_L' 'key w' 'keyup Control_L'
-	else
-        xte-mode 'keyup p' 'keydown Control_L' 'key BackSpace' 'keyup Control_L'
-	fi
-}
-
-deleteWordAfter() {
-	if isWinActive URxvt; then
-        xte-mode 'keyup slash' 'keyup i' 'key Escape' 'key d' # escape->d is the same as alt+d in terminal
-	else
-        xte-mode 'keyup slash' 'keyup i' 'keydown Control_L' 'key Delete' 'keyup Control_L'
-	fi
-}
-
-deleteLine() {
-	if isWinActive URxvt \
-       || isWinActive Code; then
-        xte-mode 'keyup u' 'keydown Control_L' 'key u' 'keyup Control_L'
-	else
-        # ctrl+shift+backspace (delete before) and ctrl+shift+del (delete after)
-        # xte 'keyup u' 'keydown Control_L' 'keydown Shift_L' 'key BackSpace' 'key Delete' 'keyup Shift_L' 'keyup Control_L'
-        xte-mode 'keyup u' 'key Home' 'keydown Shift_L' 'key End' 'keyup Shift_L' 'key BackSpace'
-	fi
-}
-
-deleteFirstWord() {
-	if isWinActive URxvt; then
-        xte-mode 'keyup i' 'key Home' 'keyup Mode_switch' 'key Escape' 'key d' 'keydown Mode_switch' # escape->d is the same as alt+d in terminal
-	else
-        xte-mode 'keyup i' 'key Home' 'keydown Control_L' 'key Delete' 'keyup Control_L'
-	fi
-}
-
-closeTabOrWindow() {
-    if isWinActive $BROWSER_WIN_CLASS \
-       || isWinActive "Vivaldi-stable" \
-       || isWinActive "firefox" \
-       || isWinActive "Google-chrome" \
-       ; then
-        xte 'keydown Control_L' 'key w' 'keyup Control_L'
-    elif isWinActive 'ranger' ahk_command; then
-        xte 'key q'
+    if isWinActive "$TERM_WIN_CLASS"; then
+        sendKey "CTRL" "W"
     else
-        xte 'keydown Alt_L' 'key grave' 'keyup Alt_L'
+        sendKey "CTRL" "BackSpace"
     fi
 }
 
-# floatingToggled() {
-#     # When mpv got focused (mpv always floating), go to full screen
-#     if isWinActive mpv; then
-#         i3-msg fullscreen
-#     fi
-# }
+deleteWordAfter() {
+    if isWinActive "$TERM_WIN_CLASS"; then
+        sendKey "ALT" "D"
+    else
+        sendKey "CTRL" "Delete"
+    fi
+}
+
+deleteLine() {
+    if isWinActive "$TERM_WIN_CLASS" || isWinActive '^code|^Code'; then
+        sendKey "CTRL" "U"
+    else
+        hyprctl --batch "dispatch sendshortcut , Home, ; dispatch sendshortcut SHIFT, End, ; dispatch sendshortcut , BackSpace," >/dev/null
+    fi
+}
+
+closeTabOrWindow() {
+    if isWinActive "$BROWSER_WIN_CLASS"; then
+        sendKey "CTRL" "W"
+    elif isWinActive '^ranger$' || isWinActive '^ranger' ahk_title; then
+        sendKey "" "Q"
+    else
+        hyprctl dispatch killactive >/dev/null
+    fi
+}
 
 halfPageUp() {
-    if isWinActive $BROWSER_WIN_CLASS; then
-        xdotool key v
-    elif isWinActive VIM$ ahk_title; then
-        xdotool key ctrl+b
-    elif isWinActive URxvt; then
-		xdotool key shift+Prior
+    if isWinActive "$BROWSER_WIN_CLASS"; then
+        sendKey "" "V"
+    elif isWinActive 'VIM$' ahk_title; then
+        sendKey "CTRL" "B"
+    elif isWinActive "$TERM_WIN_CLASS"; then
+        sendKey "SHIFT" "Page_Up"
     else
-        xdotool key Prior
+        sendKey "" "Page_Up"
     fi
 }
 
 halfPageDown() {
-    if isWinActive $BROWSER_WIN_CLASS; then
-        xdotool key c
-    elif isWinActive VIM$ ahk_title; then
-        xdotool key ctrl+f
-    elif isWinActive URxvt; then
-		xdotool key shift+Next
+    if isWinActive "$BROWSER_WIN_CLASS"; then
+        sendKey "" "C"
+    elif isWinActive 'VIM$' ahk_title; then
+        sendKey "CTRL" "F"
+    elif isWinActive "$TERM_WIN_CLASS"; then
+        sendKey "SHIFT" "Page_Down"
     else
-        xdotool key Next
-    fi
-}
-
-scroll() {
-    if isWinActive URxvt && ! isWinActive VIM$ ahk_title; then
-		xdotool keyup $2 key shift+$1
-    else
-        xdotool keyup $2 key $1
+        sendKey "" "Page_Down"
     fi
 }
 
@@ -302,237 +243,176 @@ normalScroll() {
         (activate-hotkeys is-hyperscroll && activate-hotkeys scroll-mode normal)
 }
 
-play() { # Play if there is any paused media
-    if mpris2controller Status | grep -q "Paused"; then
-        mpris2controller PlayPause
-    fi
-}
 
-pause() { # Pause if there is any playing media
-    if mpris2controller Status | grep -q "Playing"; then
-        mpris2controller PlayPause
-    fi
-}
-
-playPause() { 
-    if mpris2controller Status | grep -q "Stopped"; then
-        cmus-remote --pause
-    else
-        mpris2controller PlayPause;
-    fi
-}
-
-nextTrack() { 
-    # In practical usage, if listening to music, "next track" means next track for music, not video
-    if cmus-remote --query | grep -q "status playing"; then
-        cmus-remote --next
-    else
-        mpris2controller Next
-    fi
-}
-prevTrack() { 
-    # In practical usage, if listening to music, "prev track" means prev track for music, not video
-    if cmus-remote --query | grep -q "status playing"; then
-        cmus-remote --prev
-    else
-        mpris2controller Previous
-    fi
-}
-
-
-#
-# i3 and VIM navigation integration (navigation/movement/resizing)
-#
+#-----------------------------------------------------------------------------------------------
+# Hyprland + Vim/Tmux/Code Focus & Resize Integration
+#-----------------------------------------------------------------------------------------------
 focusWindow() {
-    direction=$1
-	case $direction in
-		left)
-			navKey=h;;
-		right)
-			navKey=l;;
-		up)
-			navKey=k;;
-		down)
-			navKey=j;;
-	esac
-    if isWinActive VIM$ ahk_title || isWinActive "^vim " ahk_title \
-       || isWinActive Code \
-       || isWinActive ^Notebook$ ahk_title \
-       || isWinActive ^tmux$ ahk_title \
-       || isWinActive '^/usr/libexec/login.sh ' ahk_title; then
-        xdotool-forward keyup $navKey key $navKey
-    elif isWinActive ^ranger: ahk_title && [[ $direction == 'left' || $direction == 'right' ]]; then
-        xdotool-forward keyup $navKey key $navKey
-    else
-		i3-msg "focus $direction"
-    fi
-}
+    local direction="$1"
+    local navKey hyprDir
+    case "$direction" in
+        left)  navKey=H; hyprDir=l ;;
+        right) navKey=L; hyprDir=r ;;
+        up)    navKey=K; hyprDir=u ;;
+        down)  navKey=J; hyprDir=d ;;
+    esac
 
-moveWindow() {
-    direction=$1
-	case $direction in
-		left)
-			navKey=h;;
-		right)
-			navKey=l;;
-		up)
-			navKey=k;;
-		down)
-			navKey=j;;
-	esac
-    if isWinActive VIM$ ahk_title || isWinActive "^vim " ahk_title \
-       || isWinActive Code \
-       || isWinActive ^Notebook$ ahk_title \
-       || isWinActive ^tmux$ ahk_title; then
-        xdotool-forward keyup $navKey key $navKey
+    if isWinActive 'VIM$|^vim |^Notebook$|^tmux$|^/usr/libexec/login\.sh ' ahk_title \
+       || isWinActive '^code|^Code|^notebook$'; then
+        sendKey "ALT" "$navKey"
+    elif (isWinActive '^ranger$' || isWinActive '^ranger' ahk_title) && [[ "$direction" == 'left' || "$direction" == 'right' ]]; then
+        sendKey "ALT" "$navKey"
     else
-		i3-msg "move $@"
+        hyprctl dispatch movefocus "$hyprDir" >/dev/null
     fi
 }
 
 resizeWindow() {
-    direction="$1 $2"
-	case $direction in
-		"shrink width")
-			navKey=h;;
-		"grow width")
-			navKey=l;;
-		"grow height")
-			navKey=k;;
-		"shrink height")
-			navKey=j;;
-	esac
-    if isWinActive VIM$ ahk_title || isWinActive "^vim " ahk_title \
-       || isWinActive Code \
-       || isWinActive ^Notebook$ ahk_title \
-       || isWinActive ^tmux$ ahk_title; then
-        echo "${@:3}" > /tmp/vim-tmux-i3-integration # Passing size parameters to be consumed.
-        xdotool-forward keyup $navKey key $navKey
+    local op="$1" axis="$2" delta="${3:-64}"
+    local navKey dx=0 dy=0
+    case "$op $axis" in
+        "shrink width")  navKey=H; dx="-$delta" ;;
+        "grow width")    navKey=L; dx="$delta"  ;;
+        "grow height")   navKey=K; dy="-$delta" ;;
+        "shrink height") navKey=J; dy="$delta"  ;;
+    esac
+
+    if isWinActive 'VIM$|^vim |^Notebook$|^tmux$' ahk_title \
+       || isWinActive '^code|^Code|^notebook$'; then
+        echo "${delta}px" > /tmp/vim-tmux-i3-integration
+        sendKey "ALT CTRL" "$navKey"
     else
-		i3-msg "resize $@"
+        hyprctl dispatch resizeactive "$dx $dy" >/dev/null
     fi
 }
 
-altTab() {
-    i3-msg "workspace back_and_forth" && (xdotool getactivewindow) || (i3-msg "workspace back_and_forth" && i3-msg "workspace next")
+focusModeToggle() {
+    local is_float
+    is_float=$(activeWinJson | jq -r '.floating // false')
+    if [[ "$is_float" == "true" ]]; then
+        hyprctl dispatch cyclenext tiled >/dev/null
+    else
+        hyprctl dispatch cyclenext floating >/dev/null
+    fi
 }
 
-toggleMaximizedSingleWindow() {
-    # Toggle fullscreen if it is video/image. Toggle gaps if others.
-    if (isWinActive $BROWSER_WIN_CLASS); then
+
+#-----------------------------------------------------------------------------------------------
+# Fullscreen, Gaps & Media Windows
+#-----------------------------------------------------------------------------------------------
+toggleFullscreen() {
+    if isWinActive "$BROWSER_WIN_CLASS"; then
         if isWebVideo; then
-            xdotool key --clearmodifiers f
+            sendKey "" "F"
         else
-            i3-msg "gaps horizontal current toggle `xgetres i3wm.toggleHGap`"
+            sendKey "" "F11"
         fi
-    elif isWinActive Code; then # Toggle zen mode for vscode
-        xdotool key --clearmodifiers ctrl+shift+z
-    elif isWinActive mpv || isWinActive Sxiv; then
-        i3-msg "fullscreen toggle"
+    elif isWinActive '^code|^Code'; then
+        sendKey "CTRL SHIFT" "Z"
     else
-        i3-msg "gaps horizontal current toggle `xgetres i3wm.toggleHGap`"
+        hyprctl dispatch fullscreen 0 >/dev/null
     fi
 }
 
-isFullscreen() {
-    xprop -id $(xdotool getactivewindow) | grep -q _NET_WM_STATE_FULLSCREEN
+toggleHGap() {
+    local ws_id state
+    ws_id=$(hyprctl activeworkspace -j | jq -r '.id')
+    state="/tmp/hypr-gap-$ws_id"
+    if [[ -f "$state" ]]; then
+        hyprctl keyword workspace "$ws_id, gapsout:0 0 0 0" >/dev/null
+        rm -f "$state"
+    else
+        hyprctl keyword workspace "$ws_id, gapsout:0 $TOGGLE_HGAP 0 $TOGGLE_HGAP" >/dev/null
+        touch "$state"
+    fi
+}
+
+leftAlignGap() {
+    local ws_id
+    ws_id=$(hyprctl activeworkspace -j | jq -r '.id')
+    hyprctl keyword workspace "$ws_id, gapsout:0 $LEFT_ALIGN_GAP 0 0" >/dev/null
+}
+
+resetHGap() {
+    local ws_id
+    ws_id=$(hyprctl activeworkspace -j | jq -r '.id')
+    hyprctl keyword workspace "$ws_id, gapsout:0 $TOGGLE_HGAP 0 $TOGGLE_HGAP" >/dev/null
 }
 
 toggleMaximized() {
-    if isFullscreen; then
+    if isFullscreen || hasMultipleWindows; then
         toggleFullscreen
-        # i3-msg "layout toggle stacking split"
-    elif hasMultipleWindows; then
-        toggleFullscreen
-        # i3-msg "layout toggle stacking split"
+    elif isWinActive "$BROWSER_WIN_CLASS" && isWebVideo; then
+        sendKey "" "F"
+    elif isWinActive '^code|^Code'; then
+        sendKey "CTRL SHIFT" "Z"
+    elif isWinActive '^mpv$|^imv$'; then
+        hyprctl dispatch fullscreen 0 >/dev/null
     else
-        toggleMaximizedSingleWindow
+        toggleHGap
     fi
-}
-
-
-# Use app's built-in fullscreen mode if available
-toggleFullscreen() {
-    if (isWinActive $BROWSER_WIN_CLASS); then
-        if isWebVideo; then
-            xdotool key --clearmodifiers f
-        else
-            xdotool key --clearmodifiers F11
-        fi
-    elif isWinActive Code; then # Toggle zen mode for vscode
-        xdotool key --clearmodifiers ctrl+shift+z
-    else
-        i3-msg "fullscreen toggle"
-    fi
-}
-
-i3toggleFullscreen() {
-    xte 'keyup f'
-    toggleFullscreen
-}
-
-mediaPlayerFullscreen() {
-    i3-msg '[class="^mpv"] fullscreen toggle, scratchpad show'
-    # i3-msg '[class="^mpv"] fullscreen toggle' && i3-msg '[class=mpv] scratchpad show'
-    # i3-msg '[class="^mpv"] scratchpad show' && sleep 1.5 && i3-msg '[class="^mpv"] fullscreen'
 }
 
 toggleQBittorrent() {
-    if isWinActive qbittorrent; then
-        i3-msg "kill"
+    if isWinActive 'qbittorrent|qBittorrent'; then
+        hyprctl dispatch killactive >/dev/null
     else
-        qbittorrent
+        qbittorrent &
     fi
 }
 
-# videoOrNotebook() {
-#     # Switch to "viewer" worksapce if existed -> Show video floating window if existed -> show notebook
-#     notebookTransparency=`xgetres i3wm.notebook.transparency || echo 44`
-#     if i3-msg -t get_workspaces | grep -q '"num":9',; then
-#         i3-msg 'workspace number 9'
-#     else
-#         i3-msg '[class="^mpv"] scratchpad show' \
-#             || i3-floating-singleton tmux "Notebook" $notebookTransparency
-#     fi
-# }
+# Named special workspace toggles (replaces i3-floating-singleton)
+toggleNotebook() {
+    if ! hyprctl clients -j | jq -e '.[] | select(.class == "notebook")' >/dev/null; then
+        footclient --app-id=notebook --title=Notebook tmux &
+        sleep 0.15
+    fi
+    hyprctl dispatch togglespecialworkspace notebook >/dev/null
+}
+
+toggleMusic() {
+    if ! hyprctl clients -j | jq -e '.[] | select(.class == "cmus")' >/dev/null; then
+        footclient --app-id=cmus --title="Music Player" cmus &
+        sleep 0.15
+    fi
+    hyprctl dispatch togglespecialworkspace music >/dev/null
+}
 
 toggleFullscreenVideo() {
-    i3-msg -t get_tree | grep -q '"class":"mpv"' || return
+    local addr
+    addr=$(hyprctl clients -j | jq -r '.[] | select(.class == "mpv") | .address' | head -n 1)
+    [[ -z "$addr" ]] && return 0
 
-    # If video is running on the dedicate workspace
-    if i3-msg -t get_workspaces | grep -q '"num":9',; then
-        i3-msg 'workspace number 9'
-    else # If video is already a mini player, move to the dedicate workspace
-        i3-msg '[class="^mpv"] floating toggle, fullscreen enable'
-        i3-msg '[class="^mpv"] move workspace "9: Viewer "'
-        i3-msg 'workspace number 9'
+    local ws_id
+    ws_id=$(hyprctl clients -j | jq -r --arg a "$addr" '.[] | select(.address == $a) | .workspace.id')
+    if [[ "$ws_id" -eq 9 ]]; then
+        hyprctl dispatch workspace 9 >/dev/null
+    else
+        hyprctl --batch "dispatch setfloating address:$addr ; dispatch pin address:$addr ; dispatch movetoworkspace 9,address:$addr ; dispatch fullscreen 0" >/dev/null
     fi
 }
 
 toggleMiniVideo() {
-    # i3-msg -t get_tree | grep -q '"class":"mpv"' || return
-    if i3-msg -t get_tree | grep -q '"class":"mpv"'; then
-        # If video is running on the dedicate workspace, switch to mini player
-        if i3-msg -t get_workspaces | grep -q '"num":9',; then
-            i3-msg '[class="^mpv"] fullscreen disable, floating toggle, move scratchpad' 
-            if i3-msg -t get_workspaces | grep -q '"num":9',; then # If current workspace is on dedicate video workspace, it is empty now
-                i3-msg 'workspace back_and_forth'
-            fi
-            i3-msg '[class="^mpv"] scratchpad show, sticky enable, focus mode_toggle'
-        else # If video is already a mini player, toggle visibility 
-            i3-msg '[class="^mpv"] scratchpad show, sticky enable, focus mode_toggle'
+    local addr
+    addr=$(hyprctl clients -j | jq -r '.[] | select(.class == "mpv") | .address' | head -n 1)
+    if [[ -n "$addr" ]]; then
+        local ws_name
+        ws_name=$(hyprctl clients -j | jq -r --arg a "$addr" '.[] | select(.address == $a) | .workspace.name')
+        if [[ "$ws_name" == "special:video" ]]; then
+            hyprctl dispatch togglespecialworkspace video >/dev/null
+        elif [[ "$ws_name" == "9" || "$ws_name" == "9: Viewer" ]]; then
+            hyprctl --batch "dispatch movetoworkspacesilent special:video,address:$addr ; dispatch setfloating address:$addr ; dispatch resizewindowpixel exact 36% 36%,address:$addr ; dispatch pin address:$addr" >/dev/null
+            hyprctl dispatch togglespecialworkspace video >/dev/null
+        else
+            hyprctl dispatch togglespecialworkspace video >/dev/null
         fi
-    else
-        if (isWinActive $BROWSER_WIN_CLASS) && isWebVideo; then
-            xdotool keyup m key --clearmodifiers alt+p
-        # else
-        #     notify-send.sh "Cannot Toggle Mini Player"
-        fi
+    elif isWinActive "$BROWSER_WIN_CLASS" && isWebVideo; then
+        sendKey "ALT" "P"
     fi
 }
 
 toggleVideo() {
-    if i3-msg -t get_workspaces | grep -q '"num":9',; then
+    if hyprctl clients -j | jq -e '.[] | select(.class == "mpv" and .workspace.id == 9)' >/dev/null; then
         toggleFullscreenVideo
     else
         toggleMiniVideo
@@ -540,208 +420,186 @@ toggleVideo() {
 }
 
 toggleVideoSize() {
-    if i3-msg -t get_workspaces | grep -q '"num":9'; then
+    if hyprctl clients -j | jq -e '.[] | select(.class == "mpv" and .workspace.id == 9)' >/dev/null; then
         toggleMiniVideo
-    elif ! i3-msg -t get_tree | grep -q '"class":"mpv"'; then
+    elif ! hyprctl clients -j | jq -e '.[] | select(.class == "mpv")' >/dev/null; then
         toggleMiniVideo
     else
         toggleFullscreenVideo
     fi
 }
 
-openBrowserVideoInMpv() {
-    xdotool keyup p type --clearmodifiers yy # Copy URL
-    pause     # Pause current video
-    sleep 0.4 # Give vimium time to copy URL to clipboard
-    open-clipboard-with-mpv
-}
 
-workspacePicker() { i3-switch-workspace -monitor -3 -width -17 $ROFI_STYLES; }
-
-infiniteScroll() {
-    cmd=${1-""}
-    case $cmd in
-        stop)
-            notify-send.sh --close=20
-            infinite-scroll $@
-            ;;
-        down|up)
-            notify-send.sh -t 0 -r 20 -u low "Scrolling"
-            infinite-scroll $@
-            ;;
-        pause)
-            infinite-scroll pause
-            result=$?
-            case $result in
-                0)
-                    notify-send.sh -t 0 -r 20 -u low "Pause Scrolling"
-                    ;;
-                1)
-                    notify-send.sh -t 0 -r 20 -u low "Scrolling"
-                    ;;
-            esac
-            exit $result
-            ;;
-        *)
-            infinite-scroll $@
-            ;;
-    esac
-}
-
-F1() {
-    i3-msg 'workspace number '${WS1_NAME-"1: Web "}
-
-    if i3-msg -t get_workspaces | jq '.[] | select(.num == 1) .focused' | grep 'true'; then
-        if ! xdotool getactivewindow; then
-            WS1_CMD || \
-            google-chrome --force-dark-mode --force-device-scale-factor=0.84 # Chrome has a bug that won't enable dark mode for webpages on Linux: https://bugs.chromium.org/p/chromium/issues/detail?id=889087
-        fi
-    fi
-}
-
-F2() {
-    i3-msg 'workspace number '${WS2_NAME-"2: Term "}
-
-    if i3-msg -t get_workspaces | jq '.[] | select(.num == 2) .focused' | grep 'true'; then
-        if ! xdotool getactivewindow; then
-            WS2_CMD || \
-            urxvtc &
-        fi
-    fi
-}
-
-F3() {
-    i3-msg 'workspace number '${WS3_NAME-"3: File "}
-
-    # If workspace 3 has no ranger instance, create one
-    if i3-msg -t get_workspaces | jq '.[] | select(.num == 3) .focused' | grep 'true'; then
-        if ! xdotool getactivewindow; then
-            WS3_CMD || \
-            urxvtc -e ranger $HOME # ranger default editor: $HOME/.selected_editor; (or export VISUAL=vim;)
-        fi
-    fi
+#-----------------------------------------------------------------------------------------------
+# Workspaces with Menu Launch (WS 1-3 handled natively by Hyprland on-created-empty)
+#-----------------------------------------------------------------------------------------------
+wsHasClients() {
+    local id=$1
+    local count
+    count=$(hyprctl clients -j | jq --argjson id "$id" '[.[] | select(.workspace.id == $id and (.pinned | not))] | length')
+    [[ "$count" -gt 0 ]]
 }
 
 F4() {
-    i3-msg 'workspace number '${WS4_NAME-"4: Code "}
-
-    if i3-msg -t get_workspaces | jq '.[] | select(.num == 4) .focused' | grep 'true'; then
-        if ! xdotool getactivewindow; then
-            WS4_CMD || \
-            code --disable-gpu --force-device-scale-factor=2 || i3-msg "workspace back_and_forth" && return
-            # simple-rofi Program ${F4_WIDTH-30} F4_ENTRIES || i3-msg "workspace back_and_forth" && return
-        fi
+    hyprctl dispatch workspace 4 >/dev/null
+    if ! wsHasClients 4; then
+        WS4_CMD || simple-rofi Program 30 F4_ENTRIES || hyprctl dispatch workspace previous >/dev/null
     fi
 }
 
 F5() {
-    i3-msg 'workspace number '${WS5_NAME-"5: Meeting "}
-
-    if i3-msg -t get_workspaces | jq '.[] | select(.num == 5) .focused' | grep 'true'; then
-        if ! xdotool getactivewindow; then
-            WS5_CMD || \
-            simple-rofi Program ${F5_WIDTH-25} F5_ENTRIES || i3-msg "workspace back_and_forth" && return
-        fi
+    hyprctl dispatch workspace 5 >/dev/null
+    if ! wsHasClients 5; then
+        WS5_CMD || simple-rofi Program 25 F5_ENTRIES || hyprctl dispatch workspace previous >/dev/null
     fi
 }
 
 F10() {
-    i3-msg 'workspace number '${WS10_NAME-"10: G "}
-
-    if i3-msg -t get_workspaces | jq '.[] | select(.num == 10) .focused' | grep 'true'; then
-        if ! xdotool getactivewindow; then
-            WS10_CMD || \
-            simple-rofi Program ${F10_WIDTH-28} F10_ENTRIES || i3-msg "workspace back_and_forth"
-        fi
+    hyprctl dispatch workspace 10 >/dev/null
+    if ! wsHasClients 10; then
+        WS10_CMD || simple-rofi Program 28 F10_ENTRIES || hyprctl dispatch workspace previous >/dev/null
     fi
 }
 
 last-workspace() {
-    last_workspace=`i3-msg -t get_workspaces | jq '.[-1]' | jq '.num'`
-    i3-msg "workspace number $last_workspace"
+    local last_ws
+    last_ws=$(hyprctl workspaces -j | jq '[.[] | select(.id > 0)] | max_by(.id) | .id')
+    [[ -n "$last_ws" && "$last_ws" != "null" ]] && hyprctl dispatch workspace "$last_ws" >/dev/null
 }
 
-toggleMouseMode() {
-    file='/tmp/mouse-alt'
-    if [ -f $file ]; then
-        rm $file
-        notify-send.sh --close=10 # notify-send.sh supports expiration time and closing notifications (https://askubuntu.com/questions/110969/notify-send-ignores-timeout)
-    else
-        touch $file
-        notify-send.sh -t 0 -r 10 -u critical Alt Mouse
-    fi
-
-    activate-hotkeys
-}
-
-notify-activate-hotkeys() {
-    notify-send.sh -t 0 -r 19 -u normal "Activating Hotkeys..."
-    activate-hotkeys
-    notify-send.sh --close=19
+workspacePicker() {
+    hypr-switch-workspace $ROFI_STYLES
 }
 
 
 #-----------------------------------------------------------------------------------------------
-# Hardware control
+# Screenshots, Media, Infinite Scroll, Mouse DPI
+#-----------------------------------------------------------------------------------------------
+screenshot() {
+    local mode="${1:-full}"
+    mkdir -p "$HOME/Pictures"
+    local out="$HOME/Pictures/screenshot-$(date '+%Y-%m-%d_%H-%M-%S').png"
+    if [[ "$mode" == "region" ]]; then
+        local geom
+        geom=$(slurp) || return 0
+        grim -g "$geom" "$out"
+    else
+        grim "$out"
+    fi
+    wl-copy < "$out"
+    notify-send.sh -t 2500 -u low "Screenshot Saved" "$out"
+}
+
+play()      { mpris2controller Status | grep -q "Paused"  && mpris2controller PlayPause; }
+pause()     { mpris2controller Status | grep -q "Playing" && mpris2controller PlayPause; }
+playPause() {
+    if mpris2controller Status | grep -q "Stopped"; then
+        cmus-remote --pause
+    else
+        mpris2controller PlayPause
+    fi
+}
+nextTrack() {
+    if cmus-remote --query 2>/dev/null | grep -q "status playing"; then
+        cmus-remote --next
+    else
+        mpris2controller Next
+    fi
+}
+prevTrack() {
+    if cmus-remote --query 2>/dev/null | grep -q "status playing"; then
+        cmus-remote --prev
+    else
+        mpris2controller Previous
+    fi
+}
+
+infiniteScroll() {
+    local cmd=${1-""}
+    case "$cmd" in
+        stop)
+            notify-send.sh --close=20
+            infinite-scroll "$@"
+            ;;
+        down|up)
+            notify-send.sh -t 0 -r 20 -u low "Scrolling"
+            infinite-scroll "$@"
+            ;;
+        pause)
+            infinite-scroll pause
+            local res=$?
+            [[ $res -eq 0 ]] && notify-send.sh -t 0 -r 20 -u low "Pause Scrolling"
+            [[ $res -eq 1 ]] && notify-send.sh -t 0 -r 20 -u low "Scrolling"
+            return $res
+            ;;
+        *)
+            infinite-scroll "$@"
+            ;;
+    esac
+}
+
+on-dpi-click() {
+    infinite-scroll is-scrolling && infiniteScroll stop && exit 0
+    activate-hotkeys is-hyperscroll && activate-hotkeys toggle-hyperscroll && exit 0
+    activate-hotkeys toggle-mouse-mode
+    is-double-click 192
+    case $? in
+        2)
+            activate-hotkeys mouse-mode normal
+            activate-hotkeys toggle-hyperscroll
+            ;;
+    esac
+}
+
+
+#-----------------------------------------------------------------------------------------------
+# Hardware Control (PipeWire/wpctl + DDC brightness + Power/Menus)
 #-----------------------------------------------------------------------------------------------
 volume() {
-    if [ $1 = "up" ]; then
-        # amixer -D pulse set Master $VOLUME_STEP%+
-        pactl -- set-sink-volume 0 +"$VOLUME_STEP"%
-    elif [ $1 = "down" ]; then
-        # amixer -D pulse set Master $VOLUME_STEP%-
-        pactl -- set-sink-volume 0 -"$VOLUME_STEP"%
-    elif [ $1 = "toggle" ]; then
-        # amixer -D pulse set Master toggle
-        pactl set-sink-mute @DEFAULT_SINK@ toggle
-    fi
-    if [ `pulsemixer --get-mute` -eq 1 ]; then
-        notify-send.sh -t $NOTIFICATION_TIMEOUT -r 21 -u low Mute Volume
+    case "$1" in
+        up)     pactl set-sink-volume @DEFAULT_SINK@ +"${VOLUME_STEP}"% ;;
+        down)   pactl set-sink-volume @DEFAULT_SINK@ -"${VOLUME_STEP}"% ;;
+        toggle) pactl set-sink-mute   @DEFAULT_SINK@ toggle ;;
+    esac
+    if pactl get-sink-mute @DEFAULT_SINK@ | grep -q "yes"; then
+        notify-send.sh -t "$NOTIFICATION_TIMEOUT" -r 21 -u low "Mute" "Volume"
     else
-        local volume=`pulsemixer --get-volume | sed -r 's/\s+.*$//'`
-        # notify-send.sh -s 21 # Workaround notify-send.sh sometimes will not close volume notification
-        notify-send.sh -t $NOTIFICATION_TIMEOUT -r 21 -u low $volume Volume
+        local vol
+        vol=$(pactl get-sink-volume @DEFAULT_SINK@ | grep -oE '[0-9]+%' | head -n 1 | tr -d '%')
+        notify-send.sh -t "$NOTIFICATION_TIMEOUT" -r 21 -u low "$vol" "Volume"
     fi
-    pkill -RTMIN+10 i3blocks
+    pkill -RTMIN+10 waybar 2>/dev/null || true
 }
 
 brightness() {
-    if [ $1 = "up" ]; then
-        monitor-control bu | xargs -d '\n' notify-send.sh -t $NOTIFICATION_TIMEOUT -r 22 -u low && pkill -RTMIN+11 i3blocks
-    elif [ $1 = "down" ]; then
-        monitor-control bd | xargs -d '\n' notify-send.sh -t $NOTIFICATION_TIMEOUT -r 22 -u low && pkill -RTMIN+11 i3blocks
-    elif [ $1 = "toggle" ]; then
-        monitor-control bs | xargs -d '\n' notify-send.sh -t $NOTIFICATION_TIMEOUT -r 22 -u low && pkill -RTMIN+11 i3blocks
-    elif [ $1 = "game" ]; then
-        monitor-control bg | xargs -d '\n' notify-send.sh -t $NOTIFICATION_TIMEOUT -r 22 -u low && pkill -RTMIN+11 i3blocks
-    elif [ $1 = "ambient" ]; then
-        monitor-control bn | xargs -d '\n' notify-send.sh -t $NOTIFICATION_TIMEOUT -r 22 -u low && pkill -RTMIN+11 i3blocks
-    else
-        monitor-control b  | xargs -d '\n' notify-send.sh -t $NOTIFICATION_TIMEOUT -r 22 -u low && pkill -RTMIN+11 i3blocks
-    fi
-} 
+    local flag="b"
+    case "${1-}" in
+        up)      flag="bu" ;;
+        down)    flag="bd" ;;
+        toggle)  flag="bs" ;;
+        game)    flag="bg" ;;
+        ambient) flag="bn" ;;
+    esac
+    monitor-control "$flag" | xargs -d '\n' notify-send.sh -t "$NOTIFICATION_TIMEOUT" -r 22 -u low \
+        && (pkill -RTMIN+11 waybar 2>/dev/null || true)
+}
 
 display-input() {
-    feature_id=60
-
-    notify-send.sh -u normal -r 101 "Switching display input..." # ddcutil is slow on NVIDIA graphics, add notification to ease slow responsieness
-    if [[ $1 != "toggle" ]]; then
-        ddcutil setvcp $feature_id $1
+    local feature_id=60
+    notify-send.sh -u normal -r 101 "Switching display input..."
+    if [[ "$1" != "toggle" ]]; then
+        ddcutil setvcp "$feature_id" "$1"
     else
-        if [ -z $DISPLAY_INPUTS ]; then
-            DISPLAY_INPUTS=( # $ddcutil capabilities | grep --after-context=10 Input
-                0x1  # D-Sub
-                0xf  # DP
-                0x11 # HDMI-1
-                0x12 # HDMI-2
-            )
+        if [ -z "${DISPLAY_INPUTS-}" ]; then
+            DISPLAY_INPUTS=(0x1 0xf 0x11 0x12)
         fi
-        cur_input=`ddcutil getvcp $feature_id | awk '{print $NF}' | sed -e 's/.*=//' -e 's/)//'` # Get current input ID
+        local cur_input
+        cur_input=$(ddcutil getvcp "$feature_id" | awk '{print $NF}' | sed -e 's/.*=//' -e 's/)//')
         DISPLAY_INPUTS[${#DISPLAY_INPUTS[@]}]=${DISPLAY_INPUTS[0]}
-        hit=0
-        for input in ${DISPLAY_INPUTS[@]}; do
-            [ $hit -eq 1 ] && ddcutil setvcp $feature_id $input && break
-            [[ $input -eq $cur_input ]] && hit=1 && continue
+        local hit=0
+        for input in "${DISPLAY_INPUTS[@]}"; do
+            [ "$hit" -eq 1 ] && ddcutil setvcp "$feature_id" "$input" && break
+            [[ "$input" -eq "$cur_input" ]] && hit=1 && continue
         done
     fi
     notify-send.sh --close=101
@@ -757,93 +615,19 @@ suspend() {
 
 display-standby() {
     sleep 0.3
-    xset dpms force off
+    hyprctl dispatch dpms off >/dev/null
 }
 
 bluetooth-quick-connect() { toggle-bluetooth device "$BT_QUICK_CONNECT_DEVICE"; }
-
-power-menu() {
-    simple-rofi Menu ${POWER_WIDTH-23} POWER_ENTRIES
-}
-
-bluetooth-menu() {
-    simple-rofi Bluetooth ${BLUETOOTH_WIDTH-28} BLUETOOTH_ENTRIES
-}
-
-wifi-menu() {
-    simple-rofi WIFI ${WIFI_WIDTH-32} WIFI_ENTRIES
-}
-
-wol-menu() {
-    simple-rofi Machine ${WOL_WIDTH-15} WOL_ENTRIES
-}
-
-mouse-profile-menu() {
-    simple-rofi "Mouse Profile" 15 MOUSE_PROFILE_ENTRIES
-}
-
-quick-cmds-menu() {
-    # simple-rofi "Apps" 15 QUICK_COMMAND_ENTRIES # -monitor -3
-
-    local title="Apps"
-    local width="15"
-    # declare -A entries=("${QUICK_COMMAND_ENTRIES[@]}")
-
-    # Sort rofi entries. Bash associative array key sequence is random
-    local pre_sort=""
-    for entry in "${!QUICK_COMMAND_ENTRIES[@]}"; do
-        pre_sort=$pre_sort"$entry\n"
-    done
-    local rofiEntries=`printf "$pre_sort" | sort -k 1 -n`
-
-    selection=`printf "$rofiEntries" | rofi -p "$title" -i -width -$width $ROFI_STYLES -monitor -3` 
-
-    [ -z $selection ] && return 1
-    ${QUICK_COMMAND_ENTRIES["$selection"]}
-}
-
-colorPicker() {
-    # color-picker
-    simple-rofi "Photo Tools" 15 COLOR_PICKER_ENTRIES
-}
-
-# game-mode() {
-#     brightness game
-
-#     source source-display-monitor # TODO: This extracts is_game_mode variable
-#     [[ $is_game_mode ==  "true" ]] && touch /tmp/game_mode || rm -f /tmp/game_mode
-#     activate-hotkeys
-# }
-
-on-dpi-click() {
-    infinite-scroll is-scrolling && infiniteScroll stop && exit
-    activate-hotkeys is-hyperscroll && activate-hotkeys toggle-hyperscroll && exit
-    activate-hotkeys toggle-mouse-mode
-    # if activate-hotkeys is-hyperscroll; then
-    #     activate-hotkeys toggle-hyperscroll
-    # else
-    #     activate-hotkeys toggle-mouse-mode
-    # fi
-    is-double-click 192
-    case $? in
-        0) # Cancel action
-            ;;
-        1) # Single click with delayed action
-            # activate-hotkeys toggle-mouse-mode
-            ;;
-        2) # Double click
-            activate-hotkeys mouse-mode normal
-            activate-hotkeys toggle-hyperscroll
-            ;;
-    esac
-}
-
-clear-keydown-mods() { xte 'keyup Control_L' 'keyup Alt_L' 'keyup Meta_L' 'keyup Super_L'; }
-
+power-menu()              { simple-rofi Menu          23 POWER_ENTRIES; }
+bluetooth-menu()          { simple-rofi Bluetooth     28 BLUETOOTH_ENTRIES; }
+wifi-menu()               { simple-rofi WIFI          32 WIFI_ENTRIES; }
+wol-menu()                { simple-rofi Machine       15 WOL_ENTRIES; }
+mouse-profile-menu()      { simple-rofi "Mouse Profile" 15 MOUSE_PROFILE_ENTRIES; }
+quick-cmds-menu()         { simple-rofi "Apps"        18 QUICK_COMMAND_ENTRIES; }
+colorPicker()             { simple-rofi "Photo Tools" 15 COLOR_PICKER_ENTRIES; }
 
 #-----------------------------------------------------------------------------------------------
 # Execute
-# TODO: Input validation
 #-----------------------------------------------------------------------------------------------
-[[ $# == 0 ]] || $@
-
+[[ $# == 0 ]] || "$@"

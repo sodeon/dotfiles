@@ -165,9 +165,13 @@ else
     set clipboard=unnamedplus
 endif
 " https://stackoverflow.com/questions/6453595/prevent-vim-from-clearing-the-clipboard-on-exit
-if executable("xsel") " By default, VIM will clear clipboard after closing or switched to background
+if executable("wl-copy") || executable("xsel") " By default, VIM will clear clipboard after closing or switched to background
     function! PreserveClipboard()
-        call system("xsel -ib", getreg('+'))
+        if !empty($WAYLAND_DISPLAY) && executable("wl-copy")
+            call system("wl-copy", getreg('+'))
+        elseif executable("xsel")
+            call system("xsel -ib", getreg('+'))
+        endif
     endfunction
   
     function! PreserveClipboadAndSuspend()

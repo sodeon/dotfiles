@@ -1,0 +1,27 @@
+# imv image viewer configuration (replaces sxiv)
+[options]
+background = 000000
+fullscreen = true
+overlay = false
+overlay_font = FiraCode Nerd Font Mono:14
+overlay_text_color = aaaaaa
+overlay_background_color = 000000
+
+[binds]
+q = quit
+f = fullscreen
+j = next
+k = prev
+l = next
+h = prev
+Space = next
+BackSpace = prev
+r = rotate by 90
+R = rotate by -90
+plus = zoom 15
+equal = zoom 15
+minus = zoom -15
+0 = zoom actual
+g = goto 1
+G = goto -1
+i = overlay

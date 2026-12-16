@@ -1,0 +1,13 @@
+#!/bin/bash -u
+# Workspace picker using rofi 2.0 native Wayland (replaces i3-switch-workspace)
+active_id=$(hyprctl activeworkspace -j | jq -r '.id')
+workspaces=$(hyprctl workspaces -j | jq -r --argjson cur "$active_id" '
+    map(select(.id > 0 and .id != $cur)) | sort_by(.id) | .[] | "\(.id): \(.name)"
+')
+[[ -z "$workspaces" ]] && exit 0
+
+selection=$(printf '%s\n' "$workspaces" | rofi -dmenu -p 'Workspace' -i -no-custom "$@")
+[[ -z "$selection" ]] && exit 0
+
+ws_id="${selection%%:*}"
+hyprctl dispatch workspace "$ws_id" >/dev/null

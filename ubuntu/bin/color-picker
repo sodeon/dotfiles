@@ -1,6 +1,4 @@
-#!/bin/bash
-PREVIEW_SIZE=73 # Must be odd
-SCALE=4
-
-color=`$HOME/bin/photography/xcolor --format plain --preview-size $PREVIEW_SIZE --scale $SCALE 2>&1`
-notify-send.sh -u low $color
+#!/bin/bash -u
+# Wayland native color picker (replaces xcolor)
+color=$(hyprpicker -a 2>/dev/null || true)
+[[ -n "$color" ]] && notify-send.sh -t 3000 -u low "Color Picked (copied)" "$color"

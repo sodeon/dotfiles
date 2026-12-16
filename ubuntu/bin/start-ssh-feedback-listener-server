@@ -1,32 +1,48 @@
 #!/bin/bash -ue
-if [[ -z ${1-} ]]; then
-    port=5556
-else
-    port=$1
-fi
+# Listen for SSH client feedback (vim/tmux focus/move/resize + clipboard copy) on Hyprland
+port=${1:-5556}
 
-#------------------------------------------------------------------------------
-# Command parser
-#------------------------------------------------------------------------------
+hypr_dir() {
+    case "$1" in
+        left)  echo l ;;
+        right) echo r ;;
+        up)    echo u ;;
+        down)  echo d ;;
+    esac
+}
+
 ssh-feedback-listener() {
+    local msg
     msg=$(cat -)
     [[ -z ${msg-} ]] && return 0
 
     case "$msg" in
-        focus* | resize* | move*)
-            i3-msg -q "$msg"
+        focus\ *)
+            local dir="${msg#focus }"
+            hyprctl dispatch movefocus "$(hypr_dir "$dir")" >/dev/null
+            ;;
+        move\ *)
+            local dir="${msg#move }"
+            hyprctl dispatch movewindoworgroup "$(hypr_dir "$dir")" >/dev/null
+            ;;
+        resize\ *)
+            # Format: resize grow/shrink width/height delta
+            read -r _ op axis delta <<< "$msg"
+            delta=${delta:-64}
+            case "$op $axis" in
+                "grow width")    hyprctl dispatch resizeactive "${delta} 0"  >/dev/null ;;
+                "shrink width")  hyprctl dispatch resizeactive "-${delta} 0" >/dev/null ;;
+                "grow height")   hyprctl dispatch resizeactive "0 -${delta}" >/dev/null ;;
+                "shrink height") hyprctl dispatch resizeactive "0 ${delta}"  >/dev/null ;;
+            esac
             ;;
         *)
-            echo "$msg" | xclip -i -selection clipboard
+            printf '%s' "$msg" | wl-copy
             ;;
     esac
 }
 
-
-#------------------------------------------------------------------------------
-# Listen to ssh feadback port and issue to command parser
-#------------------------------------------------------------------------------
 echo "Listening to port $port..."
 while true; do
-    nc -l $port | ssh-feedback-listener
+    nc -l "$port" | ssh-feedback-listener
 done

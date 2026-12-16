@@ -1,0 +1,20 @@
+#!/bin/bash -u
+# Toggle a floating top-right terminal widget (replaces i3-widget)
+hold=""
+if [[ ${1-} == "-h" ]]; then
+    hold="--hold"
+    shift
+fi
+
+cmd="$*"
+[[ -z "$cmd" ]] && exit 1
+
+existing=$(hyprctl clients -j | jq -r '.[] | select(.class == "widget") | "\(.address)\t\(.title)"' | head -n 1)
+if [[ -n "$existing" ]]; then
+    addr="${existing%%$'\t'*}"
+    title="${existing#*$'\t'}"
+    hyprctl dispatch closewindow "address:$addr" >/dev/null
+    [[ "$title" == "$cmd" ]] && exit 0
+fi
+
+footclient --app-id=widget --title="$cmd" $hold sh -lc "$cmd" &

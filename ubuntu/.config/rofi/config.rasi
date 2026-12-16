@@ -1,7 +1,8 @@
 configuration {
-    modi: "calc";
-    combi-modi: "drun,ssh,run,emoji";
-	font: "Ubuntu 27";
+    modi: "drun,run,ssh";
+    combi-modi: "drun,ssh,run";
+	font: "Ubuntu 16";
+	terminal: "footclient";
 	// font: "Ubuntu 14"; // 24" 1080p
 	// font: "Ubuntu 27"; // 27" 4K
 	// font: "Ubuntu 33"; // 32" 4K

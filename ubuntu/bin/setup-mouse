@@ -53,11 +53,11 @@ upower-notification-helper() {
     notify-send.sh -u $urgency "$upower_model ($battery_level)" "$info"
 }
 
-has-input() { echo "$xinput" | grep -q -i "$1" && has_supported_input=1 && return 0 || return 1; }
+has-input() { echo "$input_devices" | grep -q -i "$1" && has_supported_input=1 && return 0 || return 1; }
 has-supported-input() { [ ! -z $has_supported_input ]; }
 
-xinput=`xinput`
-upower=`upower --dump`
+input_devices=$(cat /proc/bus/input/devices 2>/dev/null || true)
+upower=$(upower --dump 2>/dev/null || true)
 
 
 #------------------------------------------------------------------------------
