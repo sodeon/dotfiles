@@ -37,6 +37,18 @@ window#waybar {
     color: #aadddd;
 }
 
+#custom-net,
+#custom-mem,
+#custom-cpu,
+#custom-brightness,
+#pulseaudio,
+#clock,
+#custom-record,
+#custom-caffeine,
+#custom-dnd {
+    padding: 0 7px;
+}
+
 #custom-net {
     color: #888888;
 }

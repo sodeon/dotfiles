@@ -2,7 +2,8 @@
     "layer": "top",
     "position": "top",
     "height": 24,
-    "spacing": 14,
+    "spacing": 0,
+    "expand-center": true,
     "modules-left": [
         "hyprland/workspaces",
         "hyprland/submap"
@@ -31,7 +32,9 @@
     },
     "hyprland/submap": {
         "format": "[{}]",
-        "tooltip": false
+        "tooltip": false,
+        "on-scroll-up": "hyprctl dispatch workspace e-1",
+        "on-scroll-down": "hyprctl dispatch workspace e+1"
     },
     "hyprland/window": {
         "max-length": 90,
@@ -46,21 +49,27 @@
         "interval": 5,
         "signal": 14,
         "on-click": "waybar-stat net toggle && pkill -RTMIN+14 waybar",
-        "on-click-right": "hypr-widget btop -p 4"
+        "on-click-right": "hypr-widget btop -p 4",
+        "on-scroll-up": "hyprctl dispatch workspace e-1",
+        "on-scroll-down": "hyprctl dispatch workspace e+1"
     },
     "custom/mem": {
         "exec": "waybar-stat mem",
         "interval": 5,
         "signal": 15,
         "on-click": "waybar-stat mem toggle && pkill -RTMIN+15 waybar",
-        "on-click-right": "hypr-widget btop -p 3"
+        "on-click-right": "hypr-widget btop -p 3",
+        "on-scroll-up": "hyprctl dispatch workspace e-1",
+        "on-scroll-down": "hyprctl dispatch workspace e+1"
     },
     "custom/cpu": {
         "exec": "waybar-stat cpu",
         "interval": 2,
         "signal": 16,
         "on-click": "waybar-stat cpu toggle && pkill -RTMIN+16 waybar",
-        "on-click-right": "hypr-widget btop -p 1"
+        "on-click-right": "hypr-widget btop -p 1",
+        "on-scroll-up": "hyprctl dispatch workspace e-1",
+        "on-scroll-down": "hyprctl dispatch workspace e+1"
     },
     "custom/brightness": {
         "format": "☀ {}",
@@ -68,18 +77,23 @@
         "interval": "once",
         "signal": 11,
         "on-click": "autohotkey brightness ambient",
-        "on-click-right": "autohotkey brightness toggle"
+        "on-click-right": "autohotkey brightness toggle",
+        "on-scroll-up": "hyprctl dispatch workspace e-1",
+        "on-scroll-down": "hyprctl dispatch workspace e+1"
     },
     "pulseaudio": {
         "format": "♪ {volume}",
         "format-muted": "♪ Mute",
         "on-click": "autohotkey volume toggle",
         "on-click-right": "switch-sound-output && pkill -RTMIN+10 waybar",
-        "scroll-step": 4
+        "on-scroll-up": "hyprctl dispatch workspace e-1",
+        "on-scroll-down": "hyprctl dispatch workspace e+1"
     },
     "clock": {
         "format": "{:%m-%d %H:%M}",
         "tooltip-format": "<tt><small>{calendar}</small></tt>",
+        "on-scroll-up": "hyprctl dispatch workspace e-1",
+        "on-scroll-down": "hyprctl dispatch workspace e+1",
         "calendar": {
             "mode": "month",
             "mode-mon-col": 3,
@@ -95,18 +109,24 @@
         "exec": "pgrep -x wf-recorder >/dev/null && echo R || echo ''",
         "interval": "once",
         "signal": 20,
-        "on-click": "record-screen"
+        "on-click": "record-screen",
+        "on-scroll-up": "hyprctl dispatch workspace e-1",
+        "on-scroll-down": "hyprctl dispatch workspace e+1"
     },
     "custom/caffeine": {
         "exec": "pgrep -x caffeinate >/dev/null && echo '😎' || echo ''",
         "interval": "once",
-        "signal": 21
+        "signal": 21,
+        "on-scroll-up": "hyprctl dispatch workspace e-1",
+        "on-scroll-down": "hyprctl dispatch workspace e+1"
     },
     "custom/dnd": {
         "exec": "[ \"$(dunstctl is-paused 2>/dev/null)\" = 'true' ] && echo '🔕' || echo ''",
         "interval": "once",
         "signal": 22,
-        "on-click": "toggle-notifications.sh"
+        "on-click": "toggle-notifications.sh",
+        "on-scroll-up": "hyprctl dispatch workspace e-1",
+        "on-scroll-down": "hyprctl dispatch workspace e+1"
     },
     "tray": {
         "icon-size": 16,
