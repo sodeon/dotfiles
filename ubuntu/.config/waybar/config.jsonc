@@ -3,14 +3,13 @@
     "position": "top",
     "height": 24,
     "spacing": 0,
-    "expand-center": true,
+    "expand-left": true,
     "modules-left": [
         "hyprland/workspaces",
-        "hyprland/submap"
-    ],
-    "modules-center": [
+        "hyprland/submap",
         "hyprland/window"
     ],
+    "modules-center": [],
     "modules-right": [
         "custom/net",
         "custom/mem",
@@ -40,6 +39,9 @@
         "max-length": 90,
         "separate-outputs": true,
         "expand": true,
+        "rewrite": {
+            "^$": " "
+        },
         "on-click": "autohotkey workspacePicker",
         "on-click-right": "setup-mouse battery-level",
         "on-scroll-up": "hyprctl dispatch workspace e-1",
