@@ -1,5 +1,5 @@
-! Minimal Xresources for XWayland DPI under Hyprland force_zero_scaling (1.5x = 144 DPI)
-Xft.dpi: 144
+! Minimal Xresources for XWayland DPI under Hyprland force_zero_scaling (1.875x = 180 DPI)
+Xft.dpi: 180
 Xft.autohint: 0
 Xft.lcdfilter: lcddefault
 Xft.hintstyle: hintslight

@@ -41,7 +41,7 @@ apt-force install \
     git gh python3-pip python-is-python3 tealdeer vim-gtk3 \
     zsh tmux fd-find highlight dos2unix ripgrep fzf bc \
     htop iftop iotop nmon sysstat btop \
-    ranger libimage-exiftool-perl mediainfo docx2txt odt2txt ffmpegthumbnailer \
+    ranger libimage-exiftool-perl mediainfo docx2txt odt2txt ffmpegthumbnailer ffmpeg \
     imagemagick ncdu moreutils tree \
     curl wget openssh-client traceroute mtr netcat-openbsd \
     bsdmainutils fastfetch \

@@ -1,14 +1,14 @@
 #!/bin/bash -u
-# Toggle HDR on/off dynamically for Acer XV272K (DP-4) on Hyprland 0.53+
+# Toggle HDR on/off dynamically for Acer XV272K on Hyprland 0.53+
 STATE_FILE="/tmp/hypr-hdr-enabled"
-MONITOR="${HYPR_PRIMARY_MONITOR:-DP-4}"
+MONITOR="${HYPR_PRIMARY_MONITOR:-desc:Acer Technologies XV272K LV}"
 MODE="3840x2160@120"
-SCALE="1.5"
+SCALE="1.875"
 
 if [[ -f "$STATE_FILE" ]]; then
-    hyprctl keyword monitor "$MONITOR, $MODE, 0x0, $SCALE, bitdepth, 10" >/dev/null
+    hyprctl keyword monitor "$MONITOR, $MODE, 0x0, $SCALE" >/dev/null
     rm -f "$STATE_FILE"
-    notify-send.sh -t 2500 -r 23 -u low "Display" "HDR Off (10-bit SDR)"
+    notify-send.sh -t 2500 -r 23 -u low "Display" "HDR Off (SDR)"
 else
     hyprctl keyword monitor "$MONITOR, $MODE, 0x0, $SCALE, bitdepth, 10, cm, hdr, sdrbrightness, 1.0, sdrsaturation, 1.0" >/dev/null
     touch "$STATE_FILE"
