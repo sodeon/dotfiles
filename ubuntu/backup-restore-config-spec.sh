@@ -27,6 +27,7 @@ backup_list=(
     .config/waybar
     .config/foot
     .config/fontconfig
+    .config/swayimg
     .config/imv
     .config/fcitx5
     .config/htop

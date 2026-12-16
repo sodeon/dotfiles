@@ -65,7 +65,7 @@ apt-force install \
 # Hyprland & native Wayland desktop toolchain
 apt-force install \
     hyprland xdg-desktop-portal xdg-desktop-portal-hyprland xdg-desktop-portal-gtk \
-    hypridle hyprlock hyprpicker waybar foot imv grim slurp wl-clipboard \
+    hypridle hyprlock hyprpicker waybar foot swayimg imv grim slurp wl-clipboard \
     wf-recorder ydotool rofi rofi-dev rofimoji qalc libqalculate-dev libtool meson ninja-build \
     dunst nwg-look qt6ct
 
@@ -148,7 +148,7 @@ git config --global credential.helper 'cache --timeout=7200'
 git config --global diff.tool vimdiff
 
 xdg-mime default ranger.desktop inode/directory || true
-xdg-mime default imv.desktop image/png image/jpeg image/gif image/webp image/bmp image/tiff || true
+xdg-mime default swayimg.desktop image/png image/jpeg image/gif image/webp image/bmp image/tiff image/avif image/heif || true
 
 # Disable Ubuntu crash/error reporting
 sudo systemctl mask apport apport-autoreport whoopsie whoopsie.path kerneloops 2>/dev/null || true

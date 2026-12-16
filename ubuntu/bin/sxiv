@@ -1,3 +1,16 @@
-#!/bin/sh
-# Wayland compatibility shim so `sxiv` commands seamlessly launch native Wayland `imv`
-exec imv "$@"
+#!/bin/bash
+# Wayland compatibility shim so `sxiv` commands seamlessly launch native Wayland `swayimg`
+args=()
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --) shift; args+=(-- "$@"); break ;;
+        -t) args+=(--gallery); shift ;;
+        -f) args+=(--fullscreen); shift ;;
+        -r) args+=(--recursive); shift ;;
+        -a|-b|-q|-o|-p|-N) shift ;;
+        -n|-g|-s|-S|-z|-e|-A) shift 2 2>/dev/null || shift ;;
+        -*) shift ;;
+        *)  args+=("$1"); shift ;;
+    esac
+done
+exec swayimg "${args[@]}"

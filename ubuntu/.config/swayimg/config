@@ -1,0 +1,274 @@
+# Swayimg 4.7 configuration (native Wayland successor to custom sxiv)
+# Merged from Andy's ubuntu/apps/sxiv/config.h + exec/{image-info,key-handler}
+
+[general]
+mode = viewer
+size = 1280,720
+position = auto
+overlay = no
+decoration = no
+sigusr1 = reload
+sigusr2 = next_file
+app_id = swayimg
+
+[viewer]
+window = #000000ff
+transparency = #000000ff
+scale = optimal
+position = center
+antialiasing = mks13
+loop = yes
+history = 5
+preload = 2
+
+[slideshow]
+time = 5
+window = #000000ff
+transparency = #000000ff
+scale = fit
+position = center
+antialiasing = mks13
+
+[gallery]
+size = 384
+selected_scale = 1.15
+aspect = fit
+padding = 6
+select = #404040ff
+background = #1a1a1aff
+border_color = #aaaaaaff
+border_width = 4
+window = #000000ff
+cache = 200
+preload = yes
+pstore = no
+antialiasing = mks13
+
+[list]
+order = alpha
+reverse = no
+recursive = no
+all = yes
+fsmon = yes
+
+[font]
+name = FiraCode Nerd Font Mono
+size = 12
+color = #aaaaaaff
+shadow = #000000d0
+background = #000000a0
+
+[info]
+show = yes
+padding = 10
+info_timeout = 0
+status_timeout = 3
+
+[info.viewer]
+top_left = none
+top_right = none
+bottom_left = name,imagesize,filesize,exif
+bottom_right = scale,index,status
+
+[info.slideshow]
+top_left = none
+top_right = none
+bottom_left = none
+bottom_right = dir,status
+
+[info.gallery]
+top_left = none
+top_right = index
+bottom_left = none
+bottom_right = name,status
+
+################################################################################
+# Viewer key bindings (merged from sxiv/config.h + key-handler)
+################################################################################
+[keys.viewer]
+# Quit & mode switching
+q = exit
+x = exit
+Escape = exit
+f = fullscreen
+i = mode gallery
+Tab = mode gallery
+Return = mode gallery
+b = info viewer,off
+r = reload
+Shift+d = skip_file
+F1 = help
+
+# Navigation (c/v = Andy's next/prev; n/p/Space; [/] = +/-10; g/G = first/last)
+c = next_file
+v = prev_file
+n = next_file; position top_left
+Space = next_file
+p = prev_file; position top_left
+bracketright = next_file; next_file; next_file; next_file; next_file; next_file; next_file; next_file; next_file; next_file
+bracketleft = prev_file; prev_file; prev_file; prev_file; prev_file; prev_file; prev_file; prev_file; prev_file; prev_file
+g = first_file
+Shift+g = last_file
+Home = first_file
+End = last_file
+Prior = prev_file
+Next = next_file
+Ctrl+n = next_frame
+Ctrl+p = prev_frame
+Ctrl+Space = animation
+
+# 3-tier Pan: hjkl/arrows (coarse 20%), HJKL (fine 5%), Ctrl+hjkl (very fine 1%)
+h = step_left 20
+j = step_down 20
+k = step_up 20
+l = step_right 20
+Left = step_left 20
+Down = step_down 20
+Up = step_up 20
+Right = step_right 20
+Shift+h = step_left 5
+Shift+j = step_down 5
+Shift+k = step_up 5
+Shift+l = step_right 5
+Ctrl+h = step_left 1
+Ctrl+j = step_down 1
+Ctrl+k = step_up 1
+Ctrl+l = step_right 1
+Ctrl+Left = step_left 100
+Ctrl+Down = step_down 100
+Ctrl+Up = step_up 100
+Ctrl+Right = step_right 100
+
+# 3-tier Zoom + Fit modes (z/Z/Ctrl+z, BackSpace=100%, =/-, +/_, Ctrl+=/Ctrl+-)
+z = zoom fit
+Shift+z = zoom width
+Ctrl+z = zoom height
+w = zoom optimal
+Shift+w = zoom fit
+e = zoom width
+Shift+e = zoom height
+BackSpace = zoom real
+0 = zoom real
+Equal = zoom +25
+Minus = zoom -25
+KP_Add = zoom +25
+KP_Subtract = zoom -25
+Plus = zoom +5
+underscore = zoom -5
+Ctrl+Equal = zoom +2
+Ctrl+Minus = zoom -2
+
+# Rotate, Flip, Slideshow, Anti-aliasing
+less = rotate_left
+greater = rotate_right
+question = rotate_right; rotate_right
+bar = flip_horizontal
+s = mode slideshow
+a = antialiasing
+
+# External actions (merged from sxiv/exec/key-handler, Wayland-native)
+Ctrl+d = exec mv -vf '%' /tmp && echo "Moved to /tmp: %"; skip_file
+Ctrl+x = exec printf '%s' '%' | wl-copy && echo "Copied path"
+Ctrl+c = exec wl-copy < '%' && echo "Copied image"
+Ctrl+e = exec hyprctl dispatch exec "foot -T '%' sh -c \"exiftool '%' | less\""
+Ctrl+g = exec hyprctl dispatch exec "gimp '%'"
+Ctrl+r = exec hyprctl dispatch exec "rawtherapee '%'"
+Ctrl+comma = exec (jpegtran -rotate 270 -copy all -outfile '%' '%' 2>/dev/null || mogrify -rotate 270 '%') && echo "Rotated 270"; reload
+Ctrl+period = exec (jpegtran -rotate 90 -copy all -outfile '%' '%' 2>/dev/null || mogrify -rotate 90 '%') && echo "Rotated 90"; reload
+Ctrl+slash = exec (jpegtran -rotate 180 -copy all -outfile '%' '%' 2>/dev/null || mogrify -rotate 180 '%') && echo "Rotated 180"; reload
+
+# Unbind conflicting swayimg defaults
+d = none
+o = none
+Shift+o = none
+m = none
+Shift+m = none
+
+# Mouse (mirrors sxiv config.h buttons[])
+MouseLeft = next_file
+MouseMiddle = mode gallery
+MouseRight = drag
+MouseSide = prev_file
+MouseExtra = next_file
+ScrollUp = zoom +25 mouse
+ScrollDown = zoom -25 mouse
+Ctrl+ScrollUp = zoom +5 mouse
+Ctrl+ScrollDown = zoom -5 mouse
+Shift+ScrollUp = prev_file
+Shift+ScrollDown = next_file
+
+################################################################################
+# Gallery (Thumbnail) mode key bindings
+################################################################################
+[keys.gallery]
+q = exit
+x = exit
+Escape = exit
+f = fullscreen
+i = mode viewer
+Tab = mode viewer
+Return = mode viewer
+b = info gallery,off
+r = reload
+Shift+r = reload
+s = mode slideshow
+a = antialiasing
+F1 = help
+
+h = step_left
+j = step_down
+k = step_up
+l = step_right
+Left = step_left
+Down = step_down
+Up = step_up
+Right = step_right
+Prior = page_up
+Next = page_down
+g = first_file
+Shift+g = last_file
+Home = first_file
+End = last_file
+
+Equal = thumb +32
+Plus = thumb +32
+Minus = thumb -32
+KP_Add = thumb +32
+KP_Subtract = thumb -32
+
+c = none
+Shift+d = skip_file
+Ctrl+d = exec mv -vf '%' /tmp && echo "Moved to /tmp: %"; skip_file
+Ctrl+x = exec printf '%s' '%' | wl-copy && echo "Copied path"
+Ctrl+c = exec wl-copy < '%' && echo "Copied image"
+
+MouseLeft = mode viewer
+MouseMiddle = mode viewer
+ScrollUp = step_up
+ScrollDown = step_down
+Ctrl+ScrollUp = thumb +32
+Ctrl+ScrollDown = thumb -32
+
+################################################################################
+# Slideshow mode key bindings
+################################################################################
+[keys.slideshow]
+q = exit
+x = exit
+Escape = exit
+s = mode viewer
+Return = mode viewer
+i = mode gallery
+Tab = mode gallery
+f = fullscreen
+b = info slideshow,off
+Space = pause
+c = next_file
+v = prev_file
+n = next_file
+p = prev_file
+Home = first_file
+End = last_file
+Prior = prev_file
+Next = next_file
+F1 = help
