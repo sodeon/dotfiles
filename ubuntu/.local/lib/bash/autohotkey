@@ -447,6 +447,17 @@ wsHasClients() {
     [[ "$count" -gt 0 ]]
 }
 
+F1() {
+    hyprctl dispatch workspace 1 >/dev/null
+    if ! wsHasClients 1; then
+        if declare -F WS1_CMD >/dev/null 2>&1; then
+            WS1_CMD
+        else
+            hyprctl dispatch exec "vivaldi --ozone-platform-hint=wayland --enable-wayland-ime --force-dark-mode --enable-quic --ignore-gpu-blocklist --enable-gpu-rasterization --enable-zero-copy" >/dev/null
+        fi
+    fi
+}
+
 F4() {
     hyprctl dispatch workspace 4 >/dev/null
     if ! wsHasClients 4; then
