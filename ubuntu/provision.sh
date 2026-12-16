@@ -129,7 +129,7 @@ if [ -x /usr/bin/imv-wayland ]; then
 fi
 
 # Build rofi-calc plugin against Ubuntu 26.04 rofi 2.0 (enables Super tap cycling combi <-> calc)
-if [ ! -f /usr/lib/x86_64-linux-gnu/rofi/calc.so ] && [ ! -f /usr/local/lib/x86_64-linux-gnu/rofi/calc.so ]; then
+if [ ! -f /usr/lib/x86_64-linux-gnu/rofi/libcalc.so ] && [ ! -f /usr/lib/x86_64-linux-gnu/rofi/calc.so ]; then
     cd-temp
     git clone --depth=1 https://github.com/svenstaro/rofi-calc.git
     cd rofi-calc
