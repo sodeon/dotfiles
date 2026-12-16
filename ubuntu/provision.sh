@@ -8,7 +8,7 @@ cd "$(dirname "$(realpath "$0")")"
 #------------------------------------------------------------------------------
 tmp=/tmp/provision
 IN_CHROOT=0
-if systemd-detect-virt -r >/dev/null 2>&1; then
+if sudo systemd-detect-virt -r >/dev/null 2>&1; then
     IN_CHROOT=1
 fi
 

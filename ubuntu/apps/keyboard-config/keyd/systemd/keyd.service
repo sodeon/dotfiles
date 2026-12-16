@@ -4,7 +4,7 @@ After=local-fs.target
 
 [Service]
 Environment="XDG_RUNTIME_DIR=/run/user/1000"
-ExecStart=/usr/bin/keyd
+ExecStart=/usr/local/bin/keyd
 ExecStartPost=-/usr/local/bin/activate-hotkeys activate-mouse-mode normalscroll
 Restart=always
 
