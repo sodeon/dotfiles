@@ -62,7 +62,8 @@ declare -A QUICK_COMMAND_ENTRIES=(
     [4. Emoji Picker  ]="rofimoji"
 )
 declare -A COLOR_PICKER_ENTRIES=(
-    [Color Picker]="color-picker"
+    [Color Picker  ]="color-picker"
+    [Live Histogram]="live-histogram toggle"
 )
 
 # Machine overrides

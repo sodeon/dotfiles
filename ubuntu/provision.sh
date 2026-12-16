@@ -65,7 +65,7 @@ apt-force install \
 # Hyprland & native Wayland desktop toolchain
 apt-force install \
     hyprland xdg-desktop-portal xdg-desktop-portal-hyprland xdg-desktop-portal-gtk \
-    hypridle hyprlock hyprpicker waybar foot swayimg python3-cairo imv grim slurp wl-clipboard \
+    hypridle hyprlock hyprpicker waybar foot swayimg python3-cairo libgtk-layer-shell0 imv grim slurp wl-clipboard \
     libayatana-appindicator3-1 \
     wf-recorder ydotool rofi rofi-dev rofimoji qalc libqalculate-dev libtool meson ninja-build \
     dunst nwg-look qt6ct

@@ -1,0 +1,522 @@
+#!/usr/bin/env python3
+"""Global live-refreshing screen histogram + cursor RGB & CIE L*a*b* overlay.
+
+Uses GTK3 + libgtk-layer-shell.so.0 (Wayland OVERLAY layer, click-through,
+zero focus steal) paired with a compiled C sampler worker (live-histogram-sampler).
+Uses direct Cairo surface handoff via libcairo/libgtk-3 (no python3-gi-cairo or
+gir1.2-gtklayershell needed) with full 2x HiDPI crisp rendering.
+"""
+import argparse
+import ctypes
+import json
+import os
+import signal
+import subprocess
+import sys
+import threading
+import time
+
+import cairo
+import gi
+
+gi.require_version("Gdk", "3.0")
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gdk, GLib, Gtk  # noqa: E402
+
+# Logical overlay dimensions & layout
+W, H = 336, 196
+MARGIN_X = 12
+TOP_MARGIN = 8   # LAYER_OVERLAY sits below Waybar's 24px exclusive zone -> y=32
+WAYBAR_H = 24
+TOP_Y = WAYBAR_H + TOP_MARGIN
+
+# gtk-layer-shell C ABI constants
+LAYER_OVERLAY = 3
+EDGE_LEFT = 0
+EDGE_RIGHT = 1
+EDGE_TOP = 2
+EDGE_BOTTOM = 3
+KEYBOARD_MODE_NONE = 0
+
+# Cairo format constant
+CAIRO_FORMAT_ARGB32 = 0
+
+SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
+SAMPLER_SRC = os.path.join(SCRIPT_DIR, "live-histogram-sampler.c")
+CACHE_DIR = os.environ.get("XDG_CACHE_HOME", os.path.expanduser("~/.cache"))
+SAMPLER_BIN = os.path.join(CACHE_DIR, "live-histogram-sampler")
+PID_FILE = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "live-histogram.pid")
+
+
+class NativeBridge:
+    """Minimal ABI-safe ctypes bridge for gtk-layer-shell, gtk-3, and cairo."""
+
+    def __init__(self):
+        self.ls = ctypes.CDLL("libgtk-layer-shell.so.0")
+        self.ls.gtk_layer_is_supported.restype = ctypes.c_bool
+        self.ls.gtk_layer_init_for_window.argtypes = [ctypes.c_void_p]
+        self.ls.gtk_layer_set_layer.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        self.ls.gtk_layer_set_anchor.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_bool]
+        self.ls.gtk_layer_set_margin.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int]
+        self.ls.gtk_layer_set_keyboard_mode.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        self.ls.gtk_layer_set_namespace.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
+
+        self.gtk = ctypes.CDLL("libgtk-3.so.0")
+        self.gtk.gtk_widget_input_shape_combine_region.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+        self.gtk.gtk_image_set_from_surface.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+
+        self.cairo = ctypes.CDLL("libcairo.so.2")
+        self.cairo.cairo_region_create.restype = ctypes.c_void_p
+        self.cairo.cairo_region_destroy.argtypes = [ctypes.c_void_p]
+        self.cairo.cairo_image_surface_create.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_int]
+        self.cairo.cairo_image_surface_create.restype = ctypes.c_void_p
+        self.cairo.cairo_image_surface_get_data.argtypes = [ctypes.c_void_p]
+        self.cairo.cairo_image_surface_get_data.restype = ctypes.c_void_p
+        self.cairo.cairo_image_surface_get_stride.argtypes = [ctypes.c_void_p]
+        self.cairo.cairo_image_surface_get_stride.restype = ctypes.c_int
+        self.cairo.cairo_surface_mark_dirty.argtypes = [ctypes.c_void_p]
+        self.cairo.cairo_surface_set_device_scale.argtypes = [
+            ctypes.c_void_p, ctypes.c_double, ctypes.c_double
+        ]
+        self.cairo.cairo_surface_destroy.argtypes = [ctypes.c_void_p]
+
+        self._get_ptr = ctypes.pythonapi.PyCapsule_GetPointer
+        self._get_ptr.restype = ctypes.c_void_p
+        self._get_ptr.argtypes = [ctypes.py_object, ctypes.c_char_p]
+
+    def ptr(self, widget) -> int:
+        return self._get_ptr(widget.__gpointer__, None)
+
+    def init_overlay(self, win: Gtk.Window, namespace: bytes = b"live-histogram"):
+        p = self.ptr(win)
+        self.ls.gtk_layer_init_for_window(p)
+        self.ls.gtk_layer_set_layer(p, LAYER_OVERLAY)
+        self.ls.gtk_layer_set_namespace(p, namespace)
+        self.ls.gtk_layer_set_keyboard_mode(p, KEYBOARD_MODE_NONE)
+        self.ls.gtk_layer_set_anchor(p, EDGE_TOP, True)
+        self.ls.gtk_layer_set_anchor(p, EDGE_BOTTOM, False)
+        self.ls.gtk_layer_set_margin(p, EDGE_TOP, TOP_MARGIN)
+        self.set_side(win, "right")
+
+    def set_side(self, win: Gtk.Window, side: str):
+        p = self.ptr(win)
+        if side == "left":
+            self.ls.gtk_layer_set_anchor(p, EDGE_RIGHT, False)
+            self.ls.gtk_layer_set_anchor(p, EDGE_LEFT, True)
+            self.ls.gtk_layer_set_margin(p, EDGE_RIGHT, 0)
+            self.ls.gtk_layer_set_margin(p, EDGE_LEFT, MARGIN_X)
+        else:
+            self.ls.gtk_layer_set_anchor(p, EDGE_LEFT, False)
+            self.ls.gtk_layer_set_anchor(p, EDGE_RIGHT, True)
+            self.ls.gtk_layer_set_margin(p, EDGE_LEFT, 0)
+            self.ls.gtk_layer_set_margin(p, EDGE_RIGHT, MARGIN_X)
+
+    def set_clickthrough(self, win: Gtk.Window):
+        reg = self.cairo.cairo_region_create()
+        self.gtk.gtk_widget_input_shape_combine_region(self.ptr(win), reg)
+        self.cairo.cairo_region_destroy(reg)
+
+    def set_image_from_pycairo(self, img: Gtk.Image, py_surf: cairo.ImageSurface, scale: int):
+        pw = py_surf.get_width()
+        ph = py_surf.get_height()
+        py_surf.flush()
+        src = bytes(py_surf.get_data())
+
+        c_surf = self.cairo.cairo_image_surface_create(CAIRO_FORMAT_ARGB32, pw, ph)
+        dst = self.cairo.cairo_image_surface_get_data(c_surf)
+        c_stride = self.cairo.cairo_image_surface_get_stride(c_surf)
+        py_stride = py_surf.get_stride()
+        if c_stride == py_stride:
+            ctypes.memmove(dst, src, len(src))
+        else:
+            row_bytes = min(c_stride, py_stride)
+            for y in range(ph):
+                ctypes.memmove(dst + y * c_stride, src[y * py_stride : y * py_stride + row_bytes], row_bytes)
+        self.cairo.cairo_surface_mark_dirty(c_surf)
+        self.cairo.cairo_surface_set_device_scale(c_surf, float(scale), float(scale))
+        self.gtk.gtk_image_set_from_surface(self.ptr(img), c_surf)
+        self.cairo.cairo_surface_destroy(c_surf)
+
+
+def ensure_sampler_binary() -> str:
+    os.makedirs(CACHE_DIR, exist_ok=True)
+    need_build = not os.path.isfile(SAMPLER_BIN)
+    if not need_build:
+        try:
+            need_build = os.path.getmtime(SAMPLER_SRC) > os.path.getmtime(SAMPLER_BIN)
+        except OSError:
+            need_build = True
+    if need_build:
+        tmp_bin = f"{SAMPLER_BIN}.{os.getpid()}.tmp"
+        subprocess.run(
+            ["gcc", "-O3", "-Wall", "-Wextra", "-o", tmp_bin, SAMPLER_SRC, "-lm"],
+            check=True,
+        )
+        os.replace(tmp_bin, SAMPLER_BIN)
+    return SAMPLER_BIN
+
+
+def smooth3(bins):
+    n = len(bins)
+    out = [0.0] * n
+    for i in range(n):
+        lo = i - 1 if i > 0 else 0
+        hi = i + 1 if i + 1 < n else n - 1
+        s = 0
+        for j in range(lo, hi + 1):
+            s += bins[j]
+        out[i] = s / (hi - lo + 1)
+    return out
+
+
+class LiveHistogramApp:
+    def __init__(self, fps: float, dodge: bool):
+        self.interval = 1.0 / max(0.5, min(fps, 15.0))
+        self.dodge = dodge
+        self.side = "right"
+        self.stop_ev = threading.Event()
+        self.frame = None
+        self.lock = threading.Lock()
+        self.proc = None
+
+        self.native = NativeBridge()
+        self.win = Gtk.Window(type=Gtk.WindowType.TOPLEVEL)
+        self.win.set_decorated(False)
+        self.win.set_resizable(False)
+        self.win.set_accept_focus(False)
+        self.win.set_app_paintable(True)
+        self.win.set_default_size(W, H)
+        self.win.set_size_request(W, H)
+
+        screen = self.win.get_screen()
+        visual = screen.get_rgba_visual()
+        if visual is not None:
+            self.win.set_visual(visual)
+
+        self.native.init_overlay(self.win)
+
+        self.log_w, self.log_h, self.scale = self._detect_monitor()
+        self.py_surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, W * self.scale, H * self.scale)
+
+        self.img = Gtk.Image()
+        self.img.set_size_request(W, H)
+        self.win.add(self.img)
+
+        self.win.connect("realize", self._apply_clickthrough)
+        self.win.connect("size-allocate", self._apply_clickthrough)
+        self.win.connect("destroy", self.shutdown)
+
+        self._render_frame()
+        self.win.show_all()
+        self._apply_clickthrough()
+
+        self.worker = threading.Thread(target=self._sample_loop, daemon=True)
+        self.worker.start()
+
+    def _detect_monitor(self):
+        disp = Gdk.Display.get_default()
+        if disp is not None and disp.get_n_monitors() > 0:
+            mon = disp.get_monitor(0)
+            geom = mon.get_geometry()
+            sf = max(1, int(mon.get_scale_factor()))
+            if geom.width > 0 and geom.height > 0:
+                return geom.width, geom.height, sf
+        return 2048, 1152, 2
+
+    def _apply_clickthrough(self, *_args):
+        self.native.set_clickthrough(self.win)
+
+    def _current_bbox(self):
+        if self.side == "left":
+            x0 = MARGIN_X
+        else:
+            x0 = self.log_w - MARGIN_X - W
+        y0 = TOP_Y
+        return x0, y0, x0 + W, y0 + H
+
+    def _sample_loop(self):
+        try:
+            bin_path = ensure_sampler_binary()
+            self.proc = subprocess.Popen(
+                [bin_path],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                text=True,
+                bufsize=1,
+            )
+        except Exception as exc:
+            sys.stderr.write(f"live-histogram-ui: failed to start sampler: {exc}\n")
+            GLib.idle_add(self.shutdown)
+            return
+
+        while not self.stop_ev.is_set():
+            t0 = time.monotonic()
+            with self.lock:
+                ex0, ey0, ex1, ey1 = self._current_bbox()
+                lw, lh = self.log_w, self.log_h
+            cmd = f"SAMPLE {lw} {lh} {ex0} {ey0} {ex1} {ey1} {WAYBAR_H}\n"
+            try:
+                assert self.proc.stdin is not None and self.proc.stdout is not None
+                self.proc.stdin.write(cmd)
+                self.proc.stdin.flush()
+                line = self.proc.stdout.readline()
+            except OSError:
+                break
+            if not line:
+                break
+            try:
+                data = json.loads(line)
+            except json.JSONDecodeError:
+                data = None
+            if data and "err" not in data:
+                GLib.idle_add(self._on_frame, data)
+
+            elapsed = time.monotonic() - t0
+            rem = self.interval - elapsed
+            if rem > 0:
+                self.stop_ev.wait(rem)
+
+    def _on_frame(self, data):
+        if self.stop_ev.is_set():
+            return False
+
+        # Auto-dodge: flip to top-left while cursor is near top-right overlay
+        if self.dodge:
+            cx, cy = data["cx"], data["cy"]
+            rx0 = self.log_w - MARGIN_X - W
+            ry0 = TOP_Y
+            rx1 = self.log_w - MARGIN_X
+            ry1 = TOP_Y + H
+            if self.side == "right":
+                if (rx0 - 24) <= cx <= (rx1 + 24) and (ry0 - 24) <= cy <= (ry1 + 24):
+                    with self.lock:
+                        self.side = "left"
+                    self.native.set_side(self.win, "left")
+            else:
+                if not ((rx0 - 48) <= cx <= (rx1 + 48) and (ry0 - 48) <= cy <= (ry1 + 48)):
+                    with self.lock:
+                        self.side = "right"
+                    self.native.set_side(self.win, "right")
+
+        self.frame = data
+        self._render_frame()
+        return False
+
+    def _render_frame(self):
+        ctx = cairo.Context(self.py_surf)
+        ctx.scale(self.scale, self.scale)
+
+        # Translucent dark background
+        ctx.set_operator(cairo.OPERATOR_SOURCE)
+        ctx.set_source_rgba(0.07, 0.07, 0.07, 0.94)
+        ctx.rectangle(0, 0, W, H)
+        ctx.fill()
+        ctx.set_operator(cairo.OPERATOR_OVER)
+
+        # Outer border
+        ctx.set_line_width(1.0)
+        ctx.set_source_rgba(0.27, 0.27, 0.27, 1.0)
+        ctx.rectangle(0.5, 0.5, W - 1.0, H - 1.0)
+        ctx.stroke()
+
+        # Histogram plot area
+        pad_l, pad_r, pad_t = 10, 10, 10
+        pw = W - pad_l - pad_r
+        ph = 104
+
+        ctx.set_source_rgb(0.11, 0.11, 0.11)
+        ctx.rectangle(pad_l, pad_t, pw, ph)
+        ctx.fill()
+
+        # Gridlines (25%, 50%, 75%)
+        ctx.set_line_width(1.0)
+        ctx.set_source_rgba(1.0, 1.0, 1.0, 0.10)
+        for frac in (0.25, 0.50, 0.75):
+            gx = round(pad_l + pw * frac) + 0.5
+            ctx.move_to(gx, pad_t)
+            ctx.line_to(gx, pad_t + ph)
+            ctx.stroke()
+        ctx.set_source_rgba(1.0, 1.0, 1.0, 0.18)
+        ctx.rectangle(pad_l + 0.5, pad_t + 0.5, pw - 1.0, ph - 1.0)
+        ctx.stroke()
+
+        data = self.frame
+        if data is None:
+            ctx.select_font_face("Noto Sans Mono CJK TC", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
+            ctx.set_font_size(11)
+            ctx.set_source_rgba(0.7, 0.7, 0.7, 0.9)
+            ctx.move_to(pad_l + 8, pad_t + ph / 2 + 4)
+            ctx.show_text("Sampling screen...")
+            self.native.set_image_from_pycairo(self.img, self.py_surf, self.scale)
+            return
+
+        r_s = smooth3(data["rh"])
+        g_s = smooth3(data["gh"])
+        b_s = smooth3(data["bh"])
+        y_s = smooth3(data["yh"])
+
+        inner_max = max(
+            max(r_s[2:254]),
+            max(g_s[2:254]),
+            max(b_s[2:254]),
+            max(y_s[2:254]),
+        )
+        peak = inner_max if inner_max > 0 else max(max(r_s), max(g_s), max(b_s), max(y_s), 1.0)
+        peak = max(peak, 1.0)
+
+        def draw_fill(bins, color):
+            ctx.save()
+            ctx.set_operator(cairo.OPERATOR_ADD)
+            ctx.set_source_rgba(*color)
+            ctx.move_to(pad_l, pad_t + ph)
+            for i, v in enumerate(bins):
+                x = pad_l + (i / 255.0) * pw
+                bh = min(1.0, v / peak) * (ph - 2)
+                ctx.line_to(x, pad_t + ph - bh)
+            ctx.line_to(pad_l + pw, pad_t + ph)
+            ctx.close_path()
+            ctx.fill()
+            ctx.restore()
+
+        draw_fill(r_s, (0.85, 0.16, 0.16, 0.55))
+        draw_fill(g_s, (0.16, 0.80, 0.22, 0.55))
+        draw_fill(b_s, (0.20, 0.42, 0.95, 0.55))
+
+        # Luminance curve
+        ctx.set_source_rgba(0.95, 0.95, 0.95, 0.85)
+        ctx.set_line_width(1.1)
+        for i, v in enumerate(y_s):
+            x = pad_l + (i / 255.0) * pw
+            yy = pad_t + ph - min(1.0, v / peak) * (ph - 2)
+            if i == 0:
+                ctx.move_to(x, yy)
+            else:
+                ctx.line_to(x, yy)
+        ctx.stroke()
+
+        # Cursor luminance vertical marker on histogram
+        cy_luma = data["y"]
+        mx = pad_l + (cy_luma / 255.0) * pw
+        ctx.save()
+        ctx.set_source_rgba(1.0, 0.82, 0.25, 0.78)
+        ctx.set_line_width(1.0)
+        ctx.set_dash([3.0, 2.0])
+        ctx.move_to(mx, pad_t + 4)
+        ctx.line_to(mx, pad_t + ph)
+        ctx.stroke()
+        ctx.set_dash([])
+        ctx.move_to(mx - 3.5, pad_t)
+        ctx.line_to(mx + 3.5, pad_t)
+        ctx.line_to(mx, pad_t + 5.0)
+        ctx.close_path()
+        ctx.fill()
+        ctx.restore()
+
+        # Stats row
+        ctx.select_font_face("Noto Sans Mono CJK TC", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
+        ctx.set_font_size(10)
+        ctx.set_source_rgba(0.84, 0.84, 0.84, 0.95)
+        stats_txt = f"M:{data['mean']:5.1f}  S:{data['low']:4.1f}%  H:{data['high']:4.1f}%"
+        ctx.move_to(pad_l, 128)
+        ctx.show_text(stats_txt)
+
+        coord_txt = f"({data['cx']}, {data['cy']})"
+        ext = ctx.text_extents(coord_txt)
+        ctx.set_source_rgba(0.58, 0.58, 0.58, 0.95)
+        ctx.move_to(W - pad_r - ext.width, 128)
+        ctx.show_text(coord_txt)
+
+        # Divider
+        ctx.set_line_width(1.0)
+        ctx.set_source_rgba(1.0, 1.0, 1.0, 0.12)
+        ctx.move_to(pad_l, 136.5)
+        ctx.line_to(W - pad_r, 136.5)
+        ctx.stroke()
+
+        # Color swatch (38x38)
+        r, g, b = data["r"], data["g"], data["b"]
+        L, a_v, b_v = data["lab"]
+        sw_x, sw_y, sw_s = pad_l, 146, 38
+
+        ctx.set_source_rgb(r / 255.0, g / 255.0, b / 255.0)
+        ctx.rectangle(sw_x, sw_y, sw_s, sw_s)
+        ctx.fill()
+        ctx.set_line_width(1.0)
+        ctx.set_source_rgba(0.0, 0.0, 0.0, 0.65)
+        ctx.rectangle(sw_x + 1.5, sw_y + 1.5, sw_s - 3.0, sw_s - 3.0)
+        ctx.stroke()
+        ctx.set_source_rgba(0.55, 0.55, 0.55, 0.9)
+        ctx.rectangle(sw_x + 0.5, sw_y + 0.5, sw_s - 1.0, sw_s - 1.0)
+        ctx.stroke()
+
+        # RGB + HEX line
+        tx = sw_x + sw_s + 10
+        ctx.set_font_size(11)
+        ctx.set_source_rgba(0.56, 0.56, 0.56, 0.95)
+        ctx.move_to(tx, 161)
+        ctx.show_text("RGB")
+
+        rgb_vals = f" {r:3d}, {g:3d}, {b:3d}"
+        ctx.set_source_rgba(0.95, 0.95, 0.95, 0.98)
+        ctx.show_text(rgb_vals)
+
+        hex_txt = f"#{r:02X}{g:02X}{b:02X}"
+        hext = ctx.text_extents(hex_txt)
+        ctx.set_source_rgba(0.75, 0.75, 0.75, 0.95)
+        ctx.move_to(W - pad_r - hext.width, 161)
+        ctx.show_text(hex_txt)
+
+        # CIE L*a*b* line
+        ctx.set_source_rgba(0.56, 0.56, 0.56, 0.95)
+        ctx.move_to(tx, 180)
+        ctx.show_text("LAB")
+
+        lab_vals = f" {L:5.1f}  {a_v:+6.1f}  {b_v:+6.1f}"
+        ctx.set_source_rgba(0.95, 0.95, 0.95, 0.98)
+        ctx.show_text(lab_vals)
+
+        self.native.set_image_from_pycairo(self.img, self.py_surf, self.scale)
+
+    def shutdown(self, *_args):
+        if self.stop_ev.is_set():
+            return
+        self.stop_ev.set()
+        if self.proc is not None:
+            try:
+                if self.proc.stdin:
+                    self.proc.stdin.close()
+                self.proc.terminate()
+                self.proc.wait(timeout=0.4)
+            except Exception:
+                try:
+                    self.proc.kill()
+                except Exception:
+                    pass
+        Gtk.main_quit()
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Live screen histogram + RGB/LAB overlay")
+    parser.add_argument("--fps", type=float, default=5.0, help="Refresh rate in Hz (default: 5)")
+    parser.add_argument("--no-dodge", action="store_true", help="Disable top-right cursor auto-dodge")
+    args = parser.parse_args()
+
+    with open(PID_FILE, "w") as f:
+        f.write(str(os.getpid()))
+
+    app = LiveHistogramApp(fps=args.fps, dodge=not args.no_dodge)
+    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, lambda: (app.shutdown(), False)[1])
+    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGINT, lambda: (app.shutdown(), False)[1])
+
+    try:
+        Gtk.main()
+    finally:
+        try:
+            if os.path.isfile(PID_FILE) and open(PID_FILE).read().strip() == str(os.getpid()):
+                os.remove(PID_FILE)
+        except OSError:
+            pass
+
+
+if __name__ == "__main__":
+    main()
