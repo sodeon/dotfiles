@@ -371,16 +371,22 @@ toggleQBittorrent() {
 # Named special workspace toggles (replaces i3-floating-singleton)
 toggleNotebook() {
     if ! hyprctl clients -j | jq -e '.[] | select(.class == "notebook")' >/dev/null; then
-        footclient --app-id=notebook --title=Notebook tmux &
-        sleep 0.15
+        hyprctl dispatch exec "footclient --app-id=notebook --title=Notebook tmux" >/dev/null
+        for _ in $(seq 1 20); do
+            hyprctl clients -j | jq -e '.[] | select(.class == "notebook")' >/dev/null && break
+            sleep 0.05
+        done
     fi
     hyprctl dispatch togglespecialworkspace notebook >/dev/null
 }
 
 toggleMusic() {
     if ! hyprctl clients -j | jq -e '.[] | select(.class == "cmus")' >/dev/null; then
-        footclient --app-id=cmus --title="Music Player" cmus &
-        sleep 0.15
+        hyprctl dispatch exec "footclient --app-id=cmus --title='Music Player' cmus" >/dev/null
+        for _ in $(seq 1 20); do
+            hyprctl clients -j | jq -e '.[] | select(.class == "cmus")' >/dev/null && break
+            sleep 0.05
+        done
     fi
     hyprctl dispatch togglespecialworkspace music >/dev/null
 }
