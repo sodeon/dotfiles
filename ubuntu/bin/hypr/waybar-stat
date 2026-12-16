@@ -1,8 +1,10 @@
 #!/bin/bash -u
 # Fold/expand status helper for Waybar (preserves i3block-{cpu,mem,net} icon toggle UX)
+# Uses cached kernel counters (/proc/stat, /sys/class/net) so clicks toggle instantly (0ms sleep).
 kind=${1-}
 action=${2-}
 token="/tmp/waybar-stat-$kind"
+state="/tmp/waybar-stat-$kind.state"
 
 if [[ "$action" == "toggle" ]]; then
     if [[ -f "$token" ]]; then
@@ -15,8 +17,38 @@ fi
 
 case "$kind" in
     cpu)
+        read -r _ u n s id io irq sirq st _ < /proc/stat
+        total=$((u + n + s + id + io + irq + sirq + st))
+        idle=$((id + io))
+        prev_total=0 prev_idle=0
+        [[ -r "$state" ]] && read -r prev_total prev_idle < "$state" || true
+        printf '%s %s\n' "$total" "$idle" > "${state}.$$" && mv -f "${state}.$$" "$state"
+
         if [[ -f "$token" ]]; then
-            cpu_stat 1 | head -n 1
+            dt=$((total - prev_total))
+            di=$((idle - prev_idle))
+            if (( dt > 0 && prev_total > 0 )); then
+                usage=$(( (dt - di) * 100 / dt ))
+            else
+                usage=0
+            fi
+            temp=$(sensors 2>/dev/null | awk '
+                /Tccd1:/ { gsub(/^\+|\..*$/, "", $2); tccd=$2 }
+                /Tdie:/  { gsub(/^\+|\..*$/, "", $2); tdie=$2 }
+                /Tctl:/  { gsub(/^\+|\..*$/, "", $2); tctl=$2 }
+                /Package id 0:/ { gsub(/^\+|\..*$/, "", $4); pkg=$4 }
+                END {
+                    if (tccd != "") print tccd;
+                    else if (tdie != "") print tdie;
+                    else if (tctl != "") print tctl;
+                    else if (pkg != "") print pkg;
+                }
+            ')
+            if [[ -n "$temp" ]]; then
+                echo "${usage}%   ${temp}°"
+            else
+                echo "${usage}%"
+            fi
         else
             echo "⚛"
         fi
@@ -29,15 +61,25 @@ case "$kind" in
         fi
         ;;
     net)
-        if [[ -f "$token" ]]; then
-            iface=$(ip route show default 2>/dev/null | awk '{print $5; exit}')
-            if [[ -n "$iface" && -r "/sys/class/net/$iface/statistics/rx_bytes" ]]; then
-                rx1=$(cat "/sys/class/net/$iface/statistics/rx_bytes")
-                tx1=$(cat "/sys/class/net/$iface/statistics/tx_bytes")
-                sleep 1
-                rx2=$(cat "/sys/class/net/$iface/statistics/rx_bytes")
-                tx2=$(cat "/sys/class/net/$iface/statistics/tx_bytes")
-                awk -v r="$((rx2-rx1))" -v t="$((tx2-tx1))" '
+        iface=$(ip route show default 2>/dev/null | awk '{print $5; exit}')
+        if [[ -n "$iface" && -r "/sys/class/net/$iface/statistics/rx_bytes" ]]; then
+            now_ms=$(date +%s%3N)
+            rx=$(<"/sys/class/net/$iface/statistics/rx_bytes")
+            tx=$(<"/sys/class/net/$iface/statistics/tx_bytes")
+            prev_ms=0 prev_rx=0 prev_tx=0 prev_iface=""
+            [[ -r "$state" ]] && read -r prev_ms prev_rx prev_tx prev_iface < "$state" || true
+            printf '%s %s %s %s\n' "$now_ms" "$rx" "$tx" "$iface" > "${state}.$$" && mv -f "${state}.$$" "$state"
+
+            if [[ -f "$token" ]]; then
+                dt=$((now_ms - prev_ms))
+                if [[ "$prev_iface" == "$iface" ]] && (( dt > 0 && dt <= 60000 && rx >= prev_rx && tx >= prev_tx )); then
+                    dr=$(( (rx - prev_rx) * 1000 / dt ))
+                    dtx=$(( (tx - prev_tx) * 1000 / dt ))
+                else
+                    dr=0
+                    dtx=0
+                fi
+                awk -v r="$dr" -v t="$dtx" '
                     function fmt(b){
                         if(b>=1048576) return sprintf("%.1fM", b/1048576);
                         if(b>=1024)    return sprintf("%.0fK", b/1024);
@@ -46,10 +88,14 @@ case "$kind" in
                     BEGIN { printf "↓%s ↑%s\n", fmt(r), fmt(t); }
                 '
             else
-                echo "offline"
+                echo "☎"
             fi
         else
-            echo "☎"
+            if [[ -f "$token" ]]; then
+                echo "offline"
+            else
+                echo "☎"
+            fi
         fi
         ;;
 esac
