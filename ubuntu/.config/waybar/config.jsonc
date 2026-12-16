@@ -25,7 +25,9 @@
     "hyprland/workspaces": {
         "format": "{name}",
         "sort-by-number": true,
-        "on-click": "activate"
+        "on-click": "activate",
+        "on-scroll-up": "hyprctl dispatch workspace e-1",
+        "on-scroll-down": "hyprctl dispatch workspace e+1"
     },
     "hyprland/submap": {
         "format": "[{}]",
@@ -35,7 +37,9 @@
         "max-length": 90,
         "separate-outputs": true,
         "on-click": "autohotkey workspacePicker",
-        "on-click-right": "setup-mouse battery-level"
+        "on-click-right": "setup-mouse battery-level",
+        "on-scroll-up": "hyprctl dispatch workspace e-1",
+        "on-scroll-down": "hyprctl dispatch workspace e+1"
     },
     "custom/net": {
         "exec": "waybar-stat net",
