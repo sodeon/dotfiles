@@ -5,8 +5,8 @@ f23         = scrollleft
 f24         = scrollright
 f22         = scrollright
 middlemouse = mousemiddle
-mouse2      = mouseforward
-mouse1      = mouseback
+mouse2      = mforward
+mouse1      = mback
 f15         = mousedpi
 playpause   = mousetrigger2
 # f22         = mousetrigger2
@@ -16,9 +16,9 @@ playpause   = mousetrigger2
 
 [main]
 mousemiddle   = overload(sm,  middlemouse)
-mouseback     = overload(s1,  mouse1)
-# mouseforward -> command(keyd-hotkey closeTabOrWindow)
-mouseforward  = overload(s2,  f18)
+mback         = overload(s1,  mouse1)
+# mforward -> command(keyd-hotkey closeTabOrWindow)
+mforward      = overload(s2,  f18)
 # mousedpi -> command(keyd-hotkey on-dpi-click)
 mousedpi      = overload(alt, f17)
 mousetrigger2 = overload(st2, playpause)
@@ -37,7 +37,7 @@ scrolldown   = f16
 scrollleft   = C-1
 scrollright  = C-9
 mousemiddle  = timeout(macro(middlemouse 50ms C-tab), 200, layer(sm+s1))
-mouseforward = timeout(playpause, 200, layer(s1+s2))
+mforward     = timeout(playpause, 200, layer(s1+s2))
 mousedpi     = C-t
 
 
@@ -49,7 +49,7 @@ scrollup     = volumeup
 scrolldown   = volumedown
 scrollleft   = C-S-pageup
 scrollright  = C-S-pagedown
-mouseback    = timeout(macro(S-playpause), 200, layer(s1+s2))
+mback        = timeout(macro(S-playpause), 200, layer(s1+s2))
 mousedpi     = macro(S-mute)
 
 
@@ -69,8 +69,8 @@ leftmouse    = A
 rightmouse   = S
 scrollup     = f19
 scrolldown   = A-tab
-mouseforward = macro(gU)
-mouseback    = e
+mforward     = macro(gU)
+mback        = e
 
 
 [sm+s1]
@@ -95,8 +95,8 @@ scrollup      = A-m
 scrolldown    = A-n
 # scrolldown    = A-C-m
 mousemiddle   = f20
-mouseforward  = C-S-t
-mouseback     = mouse2
+mforward      = C-S-t
+mback         = mouse2
 mousedpi      = f21
 mousetrigger2 = S-playpause
 
@@ -107,8 +107,8 @@ scrolldown   = A-C-m
 # scrollup     = previoussong
 # scrolldown   = nextsong
 mousemiddle  = f20
-mouseforward = C-equal
-mouseback    = C-minus
+mforward     = C-equal
+mback        = C-minus
 
 
 #------------------------------------------------------------------------------
