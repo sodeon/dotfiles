@@ -16,7 +16,7 @@ autofit=100%x100%
 # Andy reference: https://wiki.archlinux.org/index.php/Mpv
 # vo=gpu
 vo=gpu-next
-profile=gpu-hq
+profile=high-quality
 
 # Scaling
 scale=ewa_lanczos 
@@ -58,8 +58,8 @@ tscale=oversample
 # Allow outside script to control mpv (e.g. SVP)
 input-ipc-server=/tmp/mpvsocket
 
-# Youtube download settings
-ytdl-format=bestvideo[vcodec=?vp9]+bestaudio/best # force VP9 video for 60fps
+# Youtube download settings (allow AV1/VP9 best stream; RTX 5070 Ti has native AV1 hwdec)
+# ytdl-format=bestvideo[vcodec=?vp9]+bestaudio/best
 
 force-seekable=yes
 

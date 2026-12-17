@@ -188,6 +188,15 @@ sudo usermod -a -G video,i2c,disk,input "$USER"
 echo 'KERNEL=="uinput", GROUP="input", MODE="0660", OPTIONS+="static_node=uinput"' \
     | sudo tee /etc/udev/rules.d/99-uinput.rules >/dev/null
 
+# Increase inotify limits for IDE / language servers / file managers
+sudo tee /etc/sysctl.d/99-desktop.conf >/dev/null <<'EOF'
+fs.inotify.max_user_watches = 524288
+fs.inotify.max_user_instances = 1024
+EOF
+if [ "$IN_CHROOT" -eq 0 ]; then
+    sudo sysctl --system >/dev/null || true
+fi
+
 # Keyboard/mouse keyd setup
 ./apps/keyboard-config/install.sh
 sudo systemctl enable keyd.service

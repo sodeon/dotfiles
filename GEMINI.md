@@ -3,7 +3,7 @@
 > Full directory map, provision flow, and patched `keyd` technical details live in `README.md`.
 
 ## 1. Active Track & Companion Repo Boundary
-- **Active branch**: `ubuntu-26.04-hyprland` — Ubuntu 26.04 LTS Wayland stack (`Hyprland`, `waybar`, `foot`, `rofi` 2.0, `dunst`, `swayimg`, `zathura`, `mpv`, `ranger`, `keyd`, `fcitx5` Boshiamy, `ydotoold`).
+- **Active branch**: `ubuntu-26.04-hyprland` — Ubuntu 26.04 LTS Wayland stack (`Hyprland`, `waybar`, `foot`, `rofi` 2.0, `dunst`, `swayimg`, `zathura`, `mpv`, `yazi`, `ranger`, `keyd`, `fcitx5` Boshiamy, `ydotoold`).
 - **Legacy branches**: `master`, `ubuntu-j5005`, `ubuntu-tv` (X11 / `i3`, `i3blocks`, `urxvt`, `sxiv`, `picom`). Do not mix X11-only tools into the Hyprland branch.
 - **Public repo boundary**: This repository is **public**. NEVER place credentials, private IPs, SSH keys, Bluetooth pairing archives, `/etc/fstab` UUIDs, or machine-specific secrets here — those belong in sibling `../private-dotfiles`.
 
