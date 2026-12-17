@@ -209,7 +209,7 @@ deleteLine() {
 closeTabOrWindow() {
     if isWinActive "$BROWSER_WIN_CLASS"; then
         sendKey "CTRL" "W"
-    elif isWinActive '^ranger$' || isWinActive '^ranger' ahk_title; then
+    elif isWinActive '^(yazi|ranger)$' || isWinActive '^(yazi|ranger)' ahk_title; then
         sendKey "" "Q"
     else
         hyprctl dispatch killactive >/dev/null
