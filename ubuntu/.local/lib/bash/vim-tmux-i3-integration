@@ -44,6 +44,27 @@ hypr_dir() {
     esac
 }
 
+hypr_focus() {
+    local dir="$1"
+    local win_json fs grouped_len
+    win_json=$(hyprctl activewindow -j 2>/dev/null)
+    grouped_len=$(jq -r '(.grouped | length) // 0' <<< "$win_json")
+    fs=$(jq -r '.fullscreen // 0' <<< "$win_json")
+    if [[ "$grouped_len" -gt 1 ]]; then
+        case "$dir" in
+            down|right) hyprctl dispatch changegroupactive f >/dev/null ;;
+            up|left)    hyprctl dispatch changegroupactive b >/dev/null ;;
+        esac
+    elif [[ "$fs" != "0" ]]; then
+        case "$dir" in
+            down|right) hyprctl dispatch cyclenext tiled >/dev/null ;;
+            up|left)    hyprctl dispatch cyclenext "prev tiled" >/dev/null ;;
+        esac
+    else
+        hyprctl dispatch movefocus "$(hypr_dir "$dir")" >/dev/null
+    fi
+}
+
 #------------------------------------------------------------------------------
 # Focus / Move / Resize
 #------------------------------------------------------------------------------
@@ -56,7 +77,7 @@ focus() {
             right) (sleep 0.01; tmux select-pane -R) & ;;
         esac
     elif [[ -n ${HYPRLAND_INSTANCE_SIGNATURE-} ]]; then
-        (sleep 0.01; hyprctl dispatch movefocus "$(hypr_dir "$1")" >/dev/null) &
+        (sleep 0.01; hypr_focus "$1") &
     elif [[ -n ${SSH_CLIENT-} ]]; then
         echo "focus $1" | nc -q0 localhost "$port"
     fi

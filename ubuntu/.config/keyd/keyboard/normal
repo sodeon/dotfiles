@@ -1,7 +1,7 @@
 [main]
 capslock = overload(l1,      esc)
 control  = overload(control, C-z)
-leftmeta = overload(meta,    M-r)
+leftmeta = overload(meta,    search)
 leftalt  = overload(alt,     A-tab)
 
 rightalt     = overload(l2, rightalt)

@@ -1,6 +1,9 @@
-#!/bin/bash -ue
+#!/bin/bash -u
 # Listen for SSH client feedback (vim/tmux focus/move/resize + clipboard copy) on Hyprland
 port=${1:-5556}
+
+exec 9>"/tmp/ssh-feedback-listener-${port}.lock"
+flock -n 9 || exit 0
 
 hypr_dir() {
     case "$1" in
@@ -19,15 +22,39 @@ ssh-feedback-listener() {
     case "$msg" in
         focus\ *)
             local dir="${msg#focus }"
-            hyprctl dispatch movefocus "$(hypr_dir "$dir")" >/dev/null
+            dir=${dir%%[[:space:]]*}
+            local win_json fs grouped_len
+            win_json=$(hyprctl activewindow -j 2>/dev/null || true)
+            grouped_len=$(jq -r '(.grouped | length) // 0' <<< "$win_json" 2>/dev/null || echo 0)
+            fs=$(jq -r '.fullscreen // 0' <<< "$win_json" 2>/dev/null || echo 0)
+            if [[ "$grouped_len" -gt 1 ]]; then
+                case "$dir" in
+                    down|right) hyprctl dispatch changegroupactive f >/dev/null ;;
+                    up|left)    hyprctl dispatch changegroupactive b >/dev/null ;;
+                esac
+            elif [[ "$fs" != "0" ]]; then
+                case "$dir" in
+                    down|right) hyprctl dispatch cyclenext tiled >/dev/null ;;
+                    up|left)    hyprctl dispatch cyclenext "prev tiled" >/dev/null ;;
+                esac
+            else
+                local hdir
+                hdir=$(hypr_dir "$dir")
+                [[ -n "$hdir" ]] && hyprctl dispatch movefocus "$hdir" >/dev/null
+            fi
             ;;
         move\ *)
             local dir="${msg#move }"
-            hyprctl dispatch movewindoworgroup "$(hypr_dir "$dir")" >/dev/null
+            dir=${dir%%[[:space:]]*}
+            local hdir
+            hdir=$(hypr_dir "$dir")
+            [[ -n "$hdir" ]] && hyprctl dispatch movewindoworgroup "$hdir" >/dev/null
             ;;
         resize\ *)
-            # Format: resize grow/shrink width/height delta
-            read -r _ op axis delta <<< "$msg"
+            # Format: resize grow/shrink width/height [delta] (supports legacy "64px" / "10px or 7ppt")
+            local _ op axis raw_delta delta
+            read -r _ op axis raw_delta <<< "$msg"
+            delta=$(grep -oE '[0-9]+' <<< "${raw_delta:-}" | head -n 1 || true)
             delta=${delta:-64}
             case "$op $axis" in
                 "grow width")    hyprctl dispatch resizeactive "${delta} 0"  >/dev/null ;;
@@ -42,7 +69,7 @@ ssh-feedback-listener() {
     esac
 }
 
-echo "Listening to port $port..."
+echo "Listening on 127.0.0.1:$port..."
 while true; do
-    nc -l "$port" | ssh-feedback-listener
+    nc -l 127.0.0.1 "$port" | ssh-feedback-listener || true
 done

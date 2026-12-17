@@ -102,7 +102,7 @@ isWinActive() {
 isFullscreen() {
     local fs
     fs=$(activeWinJson | jq -r '.fullscreen // 0')
-    [[ "$fs" -ne 0 ]]
+    [[ "$fs" -eq 2 ]]
 }
 
 hasMultipleWindows() {
@@ -264,15 +264,151 @@ focusWindow() {
         sendKey "ALT" "$navKey"
     elif (isWinActive '^ranger$' || isWinActive '^ranger' ahk_title) && [[ "$direction" == 'left' || "$direction" == 'right' ]]; then
         sendKey "ALT" "$navKey"
-    elif activeWinJson | jq -e '(.grouped | length) > 1' >/dev/null 2>&1; then
-        # Switch stacked/grouped windows with Alt+j/k (or h/l), mirroring i3 stacked behavior
-        case "$direction" in
-            down|right) hyprctl dispatch changegroupactive f >/dev/null ;;
-            up|left)    hyprctl dispatch changegroupactive b >/dev/null ;;
-        esac
     else
-        hyprctl dispatch movefocus "$hyprDir" >/dev/null
+        local win_json fs grouped_len
+        win_json=$(activeWinJson)
+        fs=$(jq -r '.fullscreen // 0' <<< "$win_json")
+        grouped_len=$(jq -r '(.grouped | length) // 0' <<< "$win_json")
+        if [[ "$grouped_len" -gt 1 ]]; then
+            # Zero-flicker group tab switching (Alt+h/j/k/l)
+            case "$direction" in
+                down|right) hyprctl dispatch changegroupactive f >/dev/null ;;
+                up|left)    hyprctl dispatch changegroupactive b >/dev/null ;;
+            esac
+        elif [[ "$fs" -ne 0 ]]; then
+            case "$direction" in
+                down|right) hyprctl dispatch cyclenext tiled >/dev/null ;;
+                up|left)    hyprctl dispatch cyclenext "prev tiled" >/dev/null ;;
+            esac
+        else
+            hyprctl dispatch movefocus "$hyprDir" >/dev/null
+        fi
     fi
+}
+
+cycleWindow() {
+    local dir="${1:-next}"
+    local win_json grouped_len
+    win_json=$(activeWinJson)
+    grouped_len=$(jq -r '(.grouped | length) // 0' <<< "$win_json")
+    if [[ "$grouped_len" -gt 1 ]]; then
+        if [[ "$dir" == "prev" ]]; then
+            hyprctl dispatch changegroupactive b >/dev/null
+        else
+            hyprctl dispatch changegroupactive f >/dev/null
+        fi
+    else
+        if [[ "$dir" == "prev" ]]; then
+            hyprctl dispatch cyclenext "prev tiled" >/dev/null
+        else
+            hyprctl dispatch cyclenext tiled >/dev/null
+        fi
+    fi
+}
+
+# Mirrors i3 `layout toggle stacking split`:
+#   - Merges ALL tiled windows on the current workspace into one full-workspace group (keeps Waybar, zero flicker on switch)
+#   - Pressing again when all tiled windows are already grouped ungroups back to split
+toggleStack() {
+    local win_json anchor ws_id is_float fs
+    win_json=$(activeWinJson)
+    IFS=$'\t' read -r anchor ws_id is_float fs <<< "$(jq -r '[.address // "", .workspace.id // 0, .floating // false, .fullscreen // 0] | @tsv' <<< "$win_json")"
+    [[ -z "$anchor" || "$ws_id" -le 0 || "$is_float" == "true" ]] && return 0
+
+    local clients_json tiled_count grouped_len
+    clients_json=$(hyprctl clients -j)
+    tiled_count=$(jq --argjson ws "$ws_id" '[.[] | select(.workspace.id == $ws and (.floating | not) and (.pinned | not))] | length' <<< "$clients_json")
+    grouped_len=$(jq '(.grouped | length) // 0' <<< "$win_json")
+
+    # If all tiled windows on this workspace are already in this group, ungroup back to split
+    if [[ "$grouped_len" -gt 0 && "$grouped_len" -ge "$tiled_count" ]]; then
+        [[ "$fs" -ne 0 ]] && hyprctl dispatch fullscreenstate 0 0 >/dev/null
+        hyprctl dispatch togglegroup >/dev/null
+        return 0
+    fi
+
+    # Clear any fullscreen/maximize state on this workspace so tiled rects reflect actual split adjacency
+    local fs_addrs
+    fs_addrs=$(jq -r --argjson ws "$ws_id" '.[] | select(.workspace.id == $ws and (.floating | not) and (.pinned | not) and (.fullscreen // 0) != 0) | .address' <<< "$clients_json")
+    if [[ -n "$fs_addrs" ]]; then
+        local a
+        while IFS= read -r a; do
+            [[ -n "$a" ]] && hyprctl --batch "dispatch focuswindow address:$a ; dispatch fullscreenstate 0 0" >/dev/null
+        done <<< "$fs_addrs"
+        hyprctl dispatch focuswindow "address:$anchor" >/dev/null
+    fi
+
+    # Turn active window into a group if not already grouped
+    if [[ "$grouped_len" -eq 0 ]]; then
+        hyprctl dispatch togglegroup >/dev/null
+    fi
+
+    # Iteratively merge adjacent ungrouped tiled windows into the anchor's group
+    local iter prev_len=0 cur_len action target dir
+    for iter in $(seq 1 32); do
+        clients_json=$(hyprctl clients -j)
+        cur_len=$(jq --arg a "$anchor" 'first(.[] | select(.address == $a) | (.grouped | length)) // 0' <<< "$clients_json")
+
+        IFS=$'\t' read -r action target dir <<< "$(jq -r --argjson ws "$ws_id" --arg anchor "$anchor" '
+            [ .[] | select(.workspace.id == $ws and (.floating | not) and (.pinned | not)) ] as $tiled
+            | first($tiled[] | select(.address == $anchor)) as $g
+            | if $g == null then "" else
+                ($g.grouped // []) as $g_addrs
+                | [ $tiled[] | select(.address as $a | ($g_addrs | index($a)) == null) ] as $others
+                | if ($others | length) == 0 then
+                    ""
+                  else
+                    (first($others[] | select((.grouped | length) > 0) | "ungroup\t\(.address)\t")) //
+                    (
+                        ($g.at[0]) as $gx | ($g.at[1]) as $gy | ($g.size[0]) as $gw | ($g.size[1]) as $gh
+                        | [
+                            $others[] |
+                            (.at[0]) as $wx | (.at[1]) as $wy | (.size[0]) as $ww | (.size[1]) as $wh |
+                            (([($wy + $wh), ($gy + $gh)] | min) - ([$wy, $gy] | max)) as $v_ov |
+                            (([($wx + $ww), ($gx + $gw)] | min) - ([$wx, $gx] | max)) as $h_ov |
+                            (
+                                if ((($wx - ($gx + $gw)) | abs) <= 32) and ($v_ov > 0) then
+                                    { addr: .address, dir: "l", score: ($v_ov / ($wh | if . > 0 then . else 1 end)), ov: $v_ov }
+                                elif (((($wx + $ww) - $gx) | abs) <= 32) and ($v_ov > 0) then
+                                    { addr: .address, dir: "r", score: ($v_ov / ($wh | if . > 0 then . else 1 end)), ov: $v_ov }
+                                elif ((($wy - ($gy + $gh)) | abs) <= 32) and ($h_ov > 0) then
+                                    { addr: .address, dir: "u", score: ($h_ov / ($ww | if . > 0 then . else 1 end)), ov: $h_ov }
+                                elif (((($wy + $wh) - $gy) | abs) <= 32) and ($h_ov > 0) then
+                                    { addr: .address, dir: "d", score: ($h_ov / ($ww | if . > 0 then . else 1 end)), ov: $h_ov }
+                                else
+                                    empty
+                                end
+                            )
+                          ]
+                        | if length > 0 then
+                            max_by([.score, .ov]) | "merge\t\(.addr)\t\(.dir)"
+                          else
+                            ($others | min_by(
+                                ((.at[0] + .size[0]/2) - ($gx + $gw/2)) as $dx |
+                                ((.at[1] + .size[1]/2) - ($gy + $gh/2)) as $dy |
+                                ($dx * $dx + $dy * $dy)
+                            )) as $n |
+                            (($gx + $gw/2) - ($n.at[0] + $n.size[0]/2)) as $dx |
+                            (($gy + $gh/2) - ($n.at[1] + $n.size[1]/2)) as $dy |
+                            (if ($dx | abs) >= ($dy | abs) then (if $dx < 0 then "l" else "r" end) else (if $dy < 0 then "u" else "d" end) end) as $dir |
+                            "merge\t\($n.address)\t\($dir)"
+                          end
+                    )
+                  end
+              end
+        ' <<< "$clients_json")"
+
+        [[ -z "$action" ]] && break
+        if [[ "$action" == "ungroup" ]]; then
+            hyprctl --batch "dispatch focuswindow address:$target ; dispatch togglegroup" >/dev/null
+        else
+            [[ "$cur_len" -eq "$prev_len" && "$iter" -gt 1 ]] && break
+            prev_len=$cur_len
+            hyprctl --batch "dispatch focuswindow address:$anchor ; dispatch focuswindow address:$target ; dispatch moveintogroup $dir" >/dev/null
+        fi
+    done
+
+    hyprctl dispatch focuswindow "address:$anchor" >/dev/null
 }
 
 resizeWindow() {
@@ -398,33 +534,119 @@ toggleMusic() {
     fi
 }
 
-toggleFullscreenVideo() {
-    local addr
-    addr=$(hyprctl clients -j | jq -r '.[] | select(.class == "mpv") | .address' | head -n 1)
-    [[ -z "$addr" ]] && return 0
+mpvPipGeometry() {
+    local mon_id=$1
+    local vid_w=16 vid_h=9
+    if [[ -S /tmp/mpvsocket ]]; then
+        local w h
+        w=$(printf '{"command":["get_property","dwidth"]}\n' | socat -t 0.1 - UNIX-CONNECT:/tmp/mpvsocket 2>/dev/null | jq -r '.data // empty' 2>/dev/null)
+        h=$(printf '{"command":["get_property","dheight"]}\n' | socat -t 0.1 - UNIX-CONNECT:/tmp/mpvsocket 2>/dev/null | jq -r '.data // empty' 2>/dev/null)
+        if awk -v w="${w:-0}" -v h="${h:-0}" 'BEGIN { exit !(w+0 > 0 && h+0 > 0) }'; then
+            vid_w=$w
+            vid_h=$h
+        fi
+    fi
 
-    local ws_id
-    ws_id=$(hyprctl clients -j | jq -r --arg a "$addr" '.[] | select(.address == $a) | .workspace.id')
+    local mon_json
+    mon_json=$(hyprctl monitors -j | jq --argjson id "$mon_id" '.[] | select(.id == $id)')
+    [[ -z "$mon_json" ]] && mon_json=$(hyprctl monitors -j | jq '.[0]')
+
+    local mon_x mon_y mon_w mon_h scale
+    read -r mon_x mon_y mon_w mon_h scale <<< "$(echo "$mon_json" | jq -r '"\(.x) \(.y) \(.width) \(.height) \(.scale)"')"
+
+    awk -v mx="$mon_x" -v my="$mon_y" -v mw="$mon_w" -v mh="$mon_h" -v sc="$scale" -v vw="$vid_w" -v vh="$vid_h" '
+        BEGIN {
+            lw = int(mw / sc)
+            lh = int(mh / sc)
+            max_w = int(lw * 0.32)
+            max_h = int(lh * 0.33)
+            if (vw / vh >= max_w / max_h) {
+                w = max_w
+                h = int(max_w * vh / vw + 0.5)
+            } else {
+                h = max_h
+                w = int(max_h * vw / vh + 0.5)
+            }
+            x = mx + lw - w
+            y = my + lh - h
+            printf "%d %d %d %d\n", w, h, x, y
+        }
+    '
+}
+
+toggleFullscreenVideo() {
+    local client addr ws_id pinned
+    client=$(hyprctl clients -j | jq -c 'first(.[] | select(.class == "mpv")) // empty')
+    [[ -z "$client" ]] && return 0
+
+    IFS=$'\t' read -r addr ws_id pinned <<< "$(echo "$client" | jq -r '[.address, .workspace.id, .pinned] | @tsv')"
     if [[ "$ws_id" -eq 9 ]]; then
         hyprctl dispatch workspace 9 >/dev/null
     else
-        hyprctl --batch "dispatch setfloating address:$addr ; dispatch pin address:$addr ; dispatch movetoworkspace 9,address:$addr ; dispatch fullscreen 0" >/dev/null
+        local cmds=()
+        [[ "$pinned" == "true" ]] && cmds+=("dispatch pin address:$addr")
+        cmds+=(
+            "dispatch settiled address:$addr"
+            "dispatch movetoworkspace 9,address:$addr"
+            "dispatch focuswindow address:$addr"
+            "dispatch fullscreenstate 2 2"
+        )
+        hyprctl --batch "$(printf '%s ; ' "${cmds[@]}" | sed 's/ ; $//')" >/dev/null
     fi
 }
 
 toggleMiniVideo() {
-    local addr
-    addr=$(hyprctl clients -j | jq -r '.[] | select(.class == "mpv") | .address' | head -n 1)
-    if [[ -n "$addr" ]]; then
-        local ws_name
-        ws_name=$(hyprctl clients -j | jq -r --arg a "$addr" '.[] | select(.address == $a) | .workspace.name')
-        if [[ "$ws_name" == "special:video" ]]; then
-            hyprctl dispatch togglespecialworkspace video >/dev/null
-        elif [[ "$ws_name" == "9" || "$ws_name" == "9: Viewer" ]]; then
-            hyprctl --batch "dispatch movetoworkspacesilent special:video,address:$addr ; dispatch setfloating address:$addr ; dispatch resizewindowpixel exact 36% 36%,address:$addr ; dispatch pin address:$addr" >/dev/null
-            hyprctl dispatch togglespecialworkspace video >/dev/null
+    local client addr ws_id ws_name pinned fs
+    client=$(hyprctl clients -j | jq -c 'first(.[] | select(.class == "mpv")) // empty')
+    if [[ -n "$client" ]]; then
+        IFS=$'\t' read -r addr ws_id ws_name pinned fs <<< "$(echo "$client" | jq -r '[.address, .workspace.id, .workspace.name, .pinned, .fullscreen] | @tsv')"
+
+        if [[ "$ws_id" -eq 9 ]]; then
+            # Fullscreen WS 9 -> bottom-right pinned PiP on previous/current workspace
+            local cur_ws
+            cur_ws=$(hyprctl activeworkspace -j | jq -r '.id')
+            if [[ "$cur_ws" -eq 9 ]]; then
+                hyprctl dispatch workspace previous >/dev/null
+                cur_ws=$(hyprctl activeworkspace -j | jq -r '.id')
+            fi
+
+            local prev_addr mon_id win_w win_h pos_x pos_y
+            prev_addr=$(hyprctl activewindow -j | jq -r '.address // empty')
+            mon_id=$(hyprctl activeworkspace -j | jq -r '.monitorID // 0')
+            read -r win_w win_h pos_x pos_y <<< "$(mpvPipGeometry "$mon_id")"
+
+            local cmds=(
+                "dispatch movetoworkspacesilent ${cur_ws},address:$addr"
+                "dispatch focuswindow address:$addr"
+            )
+            [[ "$fs" -ne 0 ]] && cmds+=("dispatch fullscreenstate 0 0")
+            cmds+=(
+                "dispatch setfloating address:$addr"
+                "dispatch resizewindowpixel exact ${win_w} ${win_h},address:$addr"
+                "dispatch movewindowpixel exact ${pos_x} ${pos_y},address:$addr"
+            )
+            [[ "$pinned" != "true" ]] && cmds+=("dispatch pin address:$addr")
+            [[ -n "$prev_addr" && "$prev_addr" != "$addr" && "$prev_addr" != "null" ]] && cmds+=("dispatch focuswindow address:$prev_addr")
+            hyprctl --batch "$(printf '%s ; ' "${cmds[@]}" | sed 's/ ; $//')" >/dev/null
+        elif [[ "$ws_name" == "special:video" ]]; then
+            # Hidden in special:video -> restore pinned PiP at last position without stealing focus
+            local cur_ws prev_addr
+            cur_ws=$(hyprctl activeworkspace -j | jq -r '.id')
+            prev_addr=$(hyprctl activewindow -j | jq -r '.address // empty')
+
+            local cmds=(
+                "dispatch movetoworkspacesilent ${cur_ws},address:$addr"
+                "dispatch setfloating address:$addr"
+            )
+            [[ "$pinned" != "true" ]] && cmds+=("dispatch pin address:$addr")
+            [[ -n "$prev_addr" && "$prev_addr" != "$addr" && "$prev_addr" != "null" ]] && cmds+=("dispatch focuswindow address:$prev_addr")
+            hyprctl --batch "$(printf '%s ; ' "${cmds[@]}" | sed 's/ ; $//')" >/dev/null
         else
-            hyprctl dispatch togglespecialworkspace video >/dev/null
+            # Visible PiP -> unpin and hide silently to special:video (preserves geometry/corner)
+            local cmds=()
+            [[ "$pinned" == "true" ]] && cmds+=("dispatch pin address:$addr")
+            cmds+=("dispatch movetoworkspacesilent special:video,address:$addr")
+            hyprctl --batch "$(printf '%s ; ' "${cmds[@]}" | sed 's/ ; $//')" >/dev/null
         fi
     elif isWinActive "$BROWSER_WIN_CLASS" && isWebVideo; then
         sendKey "ALT" "P"
@@ -466,7 +688,7 @@ F1() {
         if declare -F WS1_CMD >/dev/null 2>&1; then
             WS1_CMD
         else
-            hyprctl dispatch exec "[workspace 1] vivaldi --ozone-platform-hint=wayland --enable-wayland-ime --force-dark-mode --enable-quic --ignore-gpu-blocklist --enable-gpu-rasterization --enable-zero-copy" >/dev/null
+            hyprctl dispatch exec "[workspace 1] vivaldi --ozone-platform-hint=wayland --enable-wayland-ime --force-dark-mode" >/dev/null
         fi
     fi
 }
@@ -496,6 +718,26 @@ last-workspace() {
     local last_ws
     last_ws=$(hyprctl workspaces -j | jq '[.[] | select(.id > 0)] | max_by(.id) | .id')
     [[ -n "$last_ws" && "$last_ws" != "null" ]] && hyprctl dispatch workspace "$last_ws" >/dev/null
+}
+
+previousWorkspace() {
+    local hist_file="${XDG_RUNTIME_DIR:-/tmp}/hypr-ws-history"
+    [[ -r "$hist_file" ]] || return 0
+
+    local cur_ws non_empty ws
+    cur_ws=$(hyprctl activeworkspace -j 2>/dev/null | jq -r '.id // 0')
+    non_empty=$(hyprctl clients -j 2>/dev/null | jq -r '
+        [.[] | select(.workspace.id > 0 and (.pinned | not)) | .workspace.id] | unique | .[]
+    ')
+    [[ -z "$non_empty" ]] && return 0
+
+    while IFS= read -r ws; do
+        [[ -z "$ws" || "$ws" == "$cur_ws" ]] && continue
+        if grep -qxF "$ws" <<< "$non_empty"; then
+            hyprctl dispatch workspace "$ws" >/dev/null
+            return 0
+        fi
+    done < "$hist_file"
 }
 
 workspacePicker() {

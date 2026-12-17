@@ -1,11 +1,92 @@
 #!/bin/bash -u
 # Lightweight Hyprland socket2 event listener (replaces i3-watch-window)
-# Purpose: avoid landing on dead empty workspaces when closing the last tiled window.
-#   - On Workspace 2 (Term): auto-relaunch footclient if empty.
-#   - On other workspaces: jump back to previous workspace (fallback to WS 2).
+# Purpose:
+#   1. Maintain MRU workspace history ($XDG_RUNTIME_DIR/hypr-ws-history) so
+#      Alt+Tab / previousWorkspace skips empty workspaces cleanly.
+#   2. Avoid landing on dead empty workspaces when closing the last tiled window:
+#      - On Workspace 2 (Term): auto-relaunch footclient if empty.
+#      - On other workspaces: jump back to most recent non-empty workspace (fallback to WS 2).
+#   3. Hide Hyprland's groupbar when the active workspace only has 1-window groups,
+#      and show it automatically when a group has 2+ windows (Hyprland 0.53 lacks disable_when_only).
 
 SOCK="$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/.socket2.sock"
 [[ -S "$SOCK" ]] || exit 1
+
+WS_HISTORY_FILE="${XDG_RUNTIME_DIR:-/tmp}/hypr-ws-history"
+WS_HISTORY_MAX=20
+WS_HISTORY=()
+GROUPBAR_STATE=""
+
+load_ws_history() {
+    WS_HISTORY=()
+    if [[ -r "$WS_HISTORY_FILE" ]]; then
+        local ws
+        while IFS= read -r ws; do
+            [[ "$ws" =~ ^[0-9]+$ && "$ws" -gt 0 ]] && WS_HISTORY+=("$ws")
+        done < "$WS_HISTORY_FILE"
+    fi
+}
+
+record_ws() {
+    local ws_id="${1:-}"
+    [[ "$ws_id" =~ ^[0-9]+$ && "$ws_id" -gt 0 ]] || return 0
+    if [[ "${WS_HISTORY[0]:-}" == "$ws_id" && -f "$WS_HISTORY_FILE" ]]; then
+        return 0
+    fi
+
+    local new_hist=("$ws_id")
+    if (( ${#WS_HISTORY[@]} > 0 )); then
+        local existing
+        for existing in "${WS_HISTORY[@]}"; do
+            [[ "$existing" == "$ws_id" ]] && continue
+            new_hist+=("$existing")
+            [[ ${#new_hist[@]} -ge $WS_HISTORY_MAX ]] && break
+        done
+    fi
+    WS_HISTORY=("${new_hist[@]}")
+
+    local tmp="${WS_HISTORY_FILE}.tmp.$$"
+    printf '%s\n' "${WS_HISTORY[@]}" > "$tmp" && mv -f "$tmp" "$WS_HISTORY_FILE"
+}
+
+find_prev_nonempty_ws() {
+    local cur_ws=$1
+    local non_empty ws
+    non_empty=$(hyprctl clients -j 2>/dev/null | jq -r '
+        [.[] | select(.workspace.id > 0 and (.pinned | not)) | .workspace.id] | unique | .[]
+    ')
+    [[ -z "$non_empty" ]] && return 1
+
+    if (( ${#WS_HISTORY[@]} > 0 )); then
+        for ws in "${WS_HISTORY[@]}"; do
+            [[ "$ws" == "$cur_ws" ]] && continue
+            if grep -qxF "$ws" <<< "$non_empty"; then
+                printf '%s\n' "$ws"
+                return 0
+            fi
+        done
+    fi
+    return 1
+}
+
+sync_groupbar() {
+    local ws_id want
+    ws_id=$(hyprctl activeworkspace -j 2>/dev/null | jq -r '.id // 0')
+    [[ "$ws_id" -le 0 ]] && return 0
+
+    if hyprctl clients -j 2>/dev/null | jq -e --argjson id "$ws_id" '
+        any(.[]; .workspace.id == $id and (.floating | not) and ((.grouped | length) > 1))
+    ' >/dev/null; then
+        want="true"
+    else
+        want="false"
+    fi
+
+    if [[ "$want" != "$GROUPBAR_STATE" ]]; then
+        hyprctl keyword group:groupbar:enabled "$want" >/dev/null 2>&1 || true
+        GROUPBAR_STATE="$want"
+    fi
+}
 
 is_ws_empty() {
     local ws_id=$1
@@ -26,20 +107,43 @@ handle_close() {
             footclient &
         else
             sleep 0.05
-            hyprctl dispatch workspace previous >/dev/null
-            local new_ws
-            new_ws=$(hyprctl activeworkspace -j | jq -r '.id')
-            if is_ws_empty "$new_ws"; then
+            local target_ws
+            if target_ws=$(find_prev_nonempty_ws "$ws_id"); then
+                hyprctl dispatch workspace "$target_ws" >/dev/null
+            else
                 hyprctl dispatch workspace 2 >/dev/null
             fi
         fi
     fi
 }
 
+load_ws_history
+init_ws=$(hyprctl activeworkspace -j 2>/dev/null | jq -r '.id // 0')
+record_ws "$init_ws"
+sync_groupbar
+
 socat -U - "UNIX-CONNECT:$SOCK" | while IFS= read -r line; do
     case "$line" in
         closewindow\>\>*)
             handle_close
+            sync_groupbar
+            ;;
+        workspacev2\>\>*)
+            ws_payload="${line#workspacev2>>}"
+            record_ws "${ws_payload%%,*}"
+            sync_groupbar
+            ;;
+        focusedmonv2\>\>*)
+            ws_payload="${line#focusedmonv2>>}"
+            record_ws "${ws_payload#*,}"
+            sync_groupbar
+            ;;
+        openwindow\>\>*|movewindowv2\>\>*|togglegroup\>\>*|moveintogroup\>\>*|moveoutofgroup\>\>*)
+            sync_groupbar
+            ;;
+        configreloaded\>\>*)
+            GROUPBAR_STATE=""
+            sync_groupbar
             ;;
     esac
 done

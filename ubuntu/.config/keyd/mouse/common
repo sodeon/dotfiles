@@ -97,7 +97,7 @@ scrolldown    = A-n
 mousemiddle   = f20
 mforward      = C-S-t
 mback         = mouse2
-mousedpi      = f21
+mousedpi      = A-4
 mousetrigger2 = S-playpause
 
 
