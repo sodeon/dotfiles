@@ -139,11 +139,6 @@ cd-before-temp
 #    https://github.com/Airblader/unclutter-xfixes
 sudo install -Dm 0755 ./apps/unclutter /usr/bin/
 
-# Automatic suspend (xidlehook)
-sh <(curl -L https://nixos.org/nix/install) # Install nix
-if [ -e $HOME/.nix-profile/etc/profile.d/nix.sh ]; then . $HOME/.nix-profile/etc/profile.d/nix.sh; fi # Load nix executable path
-nix-env -iA nixpkgs.xidlehook # Install xidlehook
-
 # Panasonic Viera TV remote control
 pip3 install xmltodict pycrypto aiohttp
 

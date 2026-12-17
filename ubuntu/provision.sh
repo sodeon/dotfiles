@@ -38,7 +38,7 @@ apt-force upgrade
 
 # Core CLI & development tools
 apt-force install \
-    git gh python3-pip python-is-python3 tealdeer vim-gtk3 \
+    git gh python3-pip pipx python-is-python3 tealdeer vim-gtk3 \
     zsh tmux fd-find highlight dos2unix ripgrep fzf bc \
     htop iftop iotop nmon sysstat btop \
     ranger libimage-exiftool-perl mediainfo docx2txt odt2txt ffmpegthumbnailer ffmpeg \

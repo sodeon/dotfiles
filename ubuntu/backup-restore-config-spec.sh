@@ -42,7 +42,6 @@ backup_list=(
     .config/systemd/user
     .config/hardware
 
-    .config/broot/conf.hjson
     .config/mpv/input.conf
     .config/cmus/rc
     .config/Code/User/{settings.json,keybindings.json}
