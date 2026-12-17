@@ -4,9 +4,12 @@
 # Video settings #
 ##################
 fs=yes # Start in fullscreen mode
-geometry=100%:100% # bottom right corner
-autofit-larger=32%x33% # Don't allow a new window to have a size larger than 80% of the screen size
-autofit-smaller=32%x33%
+# geometry=100%:100% # bottom right corner
+# autofit-larger=32%x33% # Don't allow a new window to have a size larger than 80% of the screen size
+# autofit-smaller=32%x33%
+autofit=100%x100%
+# force-window=immediate
+# script-opts=osc-idlescreen=no,osc-minmousemove=3
 #ontop=yes
 
 # Specify high quality video rendering preset (for --vo=gpu only). Can cause performance problems with some drivers and GPUs.

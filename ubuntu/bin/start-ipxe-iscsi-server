@@ -1,8 +1,7 @@
 #!/bin/bash -ue
 
-# Enable services for PXE boot
-sudo systemctl restart isc-dhcp-server.service # DHCP
-sudo systemctl restart tftpd-hpa.service # TFTP
+# Enable services for PXE boot (DHCP + TFTP)
+sudo systemctl restart dnsmasq.service
 
 # Start services for iPXE
 sudo systemctl restart nginx.service # HTTP
@@ -25,8 +24,7 @@ sudo iscsiadm -m session >/dev/null 2>&1 || sudo iscsiadm -m node -L all >/dev/n
 
 
 
-# sudo systemctl disable isc-dhcp-server.service     # DHCP
-# sudo systemctl disable tftpd-hpa.service           # TFTP
+# sudo systemctl disable dnsmasq.service             # DHCP + TFTP
 # sudo systemctl disable nginx.service               # HTTP
 # sudo systemctl disable smbd.service                # samba/cifs network share
 # sudo systemctl disable targetclid.service          # iscsi target

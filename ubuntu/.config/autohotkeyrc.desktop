@@ -4,7 +4,7 @@
 BROWSER_WIN_CLASS="vivaldi-stable|Vivaldi-stable"
 
 WS1_CMD() {
-    hyprctl dispatch exec "[workspace 1] vivaldi --ozone-platform-hint=wayland --enable-wayland-ime --force-dark-mode --enable-quic --ignore-gpu-blocklist --enable-gpu-rasterization --enable-zero-copy" >/dev/null
+    hyprctl dispatch exec "[workspace 1] vivaldi --ozone-platform-hint=wayland --enable-wayland-ime --force-dark-mode" >/dev/null
 }
 
 WS4_CMD() { /usr/local/bin/antigravity & }

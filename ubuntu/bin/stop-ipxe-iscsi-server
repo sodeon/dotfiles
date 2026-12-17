@@ -3,9 +3,8 @@
 # Disconnect iscsi node locally
 sudo iscsiadm -m session >/dev/null 2>&1 && sudo iscsiadm -m node -U all >/dev/null # No need to start iscsid.service. It will be started automatically by iscsiadm
 
-# Stop services for PXE boot
-sudo systemctl stop isc-dhcp-server.service # DHCP
-sudo systemctl stop tftpd-hpa.service # TFTP
+# Stop services for PXE boot (DHCP + TFTP)
+sudo systemctl stop dnsmasq.service
 
 # Stop services for iPXE
 sudo systemctl stop nginx.service # HTTP
