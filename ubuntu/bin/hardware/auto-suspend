@@ -1,22 +1,26 @@
-#!/bin/bash -ue
-suspendTime=$1
+#!/bin/bash -u
+# Hyprland-optimized suspend guard invoked by hypridle (replaces Nix + xidlehook).
+# Skips suspend when an incoming SSH session or active PipeWire audio playback exists;
+# systemd-inhibit locks (qBittorrent, inhibit-suspend, etc.) are enforced by systemd.
 
-pgrep xidlehook && pkill xidlehook
+check_only=false
+[[ "${1-}" == "--check" ]] && check_only=true
 
-# Pre-conditions:
-#   qbittorrent not running
-#   No active ssh connection
-suspend_cmd="ss | awk '{print \$5 }' | grep -q -i ssh ||
-             systemctl suspend"
-# suspend_cmd="pgrep qbittorrent ||
-#              ss | awk '{print \$5 }' | grep -q -i ssh ||
-#              systemctl suspend"
+# Skip if an active incoming SSH connection exists
+if ss -Htn state established '( sport = :22 )' 2>/dev/null | grep -q .; then
+    $check_only && echo "blocked: active incoming SSH session"
+    exit $($check_only && echo 1 || echo 0)
+fi
 
-# No detection for full screen: when powering off display without leaving full screen, we still want system to suspend.
-xidlehook \
-    --socket=/tmp/xidlehook.sock \
-    --not-when-audio \
-    --timer $suspendTime \
-        "$suspend_cmd" \
-        ""
-# xidlehook --timer $suspendTime "pgrep qbittorrent || systemctl suspend" "" --not-when-audio --not-when-fullscreen
+# Skip if any PipeWire/PulseAudio stream is actively playing (uncorked)
+if command -v pactl >/dev/null 2>&1 && pactl list sink-inputs 2>/dev/null | grep -q 'Corked: no'; then
+    $check_only && echo "blocked: active audio playback"
+    exit $($check_only && echo 1 || echo 0)
+fi
+
+if $check_only; then
+    echo "ok: ready to suspend"
+    exit 0
+fi
+
+systemctl suspend >/dev/null 2>&1 || true

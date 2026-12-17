@@ -1,9 +1,122 @@
-#!/bin/bash -ue
+#!/bin/bash -u
+# Hyprland-native caffeine / idle & suspend inhibitor via systemd-inhibit.
+# hypridle respects systemd-inhibit locks automatically (ignore_systemd_inhibit = false).
+#
+# Usage:
+#   inhibit-suspend [toggle]          Toggle manual caffeine on/off
+#   inhibit-suspend on | off          Explicitly enable/disable manual caffeine
+#   inhibit-suspend status            Print Waybar indicator if any inhibit is active
+#   inhibit-suspend --pid <PID>       Inhibit until PID exits
+#   inhibit-suspend --proc <NAME>     Inhibit until matching process(es) exit
+#   inhibit-suspend -- <CMD...>       Run CMD while inhibiting idle & suspend
 
-# /usr/bin/qbittorrent &
-# sleep 3
-pkill -RTMIN+21 i3blocks
-pgrep qbittorrent | xargs -I '{}' caffeinate --pid '{}' --socket /tmp/xidlehook.sock
+STATE_DIR="${XDG_RUNTIME_DIR:-/tmp}/inhibit-suspend"
+MANUAL_PID_FILE="$STATE_DIR/manual.pid"
+mkdir -p "$STATE_DIR"
 
-sleep 1
-pkill -RTMIN+21 i3blocks
+signal_waybar() {
+    pkill -RTMIN+21 waybar 2>/dev/null || true
+}
+
+notify() {
+    if command -v notify-send.sh >/dev/null 2>&1; then
+        notify-send.sh -t 2000 -r 21 -u low "Caffeine" "$1"
+    elif command -v notify-send >/dev/null 2>&1; then
+        notify-send -t 2000 -u low "Caffeine" "$1"
+    fi
+}
+
+pid_alive() {
+    local pid=${1-}
+    [[ "$pid" =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null
+}
+
+cleanup_stale() {
+    local f pid
+    for f in "$STATE_DIR"/*.pid; do
+        [[ -f "$f" ]] || continue
+        IFS= read -r pid < "$f" || pid=""
+        pid_alive "$pid" || rm -f "$f"
+    done
+}
+
+start_manual() {
+    cleanup_stale
+    if [[ -f "$MANUAL_PID_FILE" ]]; then
+        return 0
+    fi
+    setsid systemd-inhibit --what=idle:sleep --who=inhibit-suspend \
+        --why="Manual caffeine" --mode=block sleep infinity </dev/null >/dev/null 2>&1 &
+    printf '%s\n' "$!" > "$MANUAL_PID_FILE"
+    disown 2>/dev/null || true
+    signal_waybar
+    notify "On (idle & suspend inhibited)"
+}
+
+stop_manual() {
+    cleanup_stale
+    if [[ -f "$MANUAL_PID_FILE" ]]; then
+        local pid
+        IFS= read -r pid < "$MANUAL_PID_FILE" || pid=""
+        pid_alive "$pid" && { kill -- -"$pid" 2>/dev/null || kill "$pid" 2>/dev/null || true; }
+        rm -f "$MANUAL_PID_FILE"
+        signal_waybar
+        notify "Off"
+    fi
+}
+
+run_inhibited() {
+    local why=$1
+    shift
+    local job_file="$STATE_DIR/job-$$.pid"
+    printf '%s\n' "$$" > "$job_file"
+    trap 'rm -f "$job_file"; signal_waybar' EXIT INT TERM
+    signal_waybar
+    systemd-inhibit --what=idle:sleep --who=inhibit-suspend --why="$why" --mode=block "$@"
+}
+
+case "${1:-toggle}" in
+    toggle)
+        cleanup_stale
+        if [[ -f "$MANUAL_PID_FILE" ]]; then
+            stop_manual
+        else
+            start_manual
+        fi
+        ;;
+    on)
+        start_manual
+        ;;
+    off)
+        stop_manual
+        ;;
+    status)
+        cleanup_stale
+        shopt -s nullglob
+        files=("$STATE_DIR"/*.pid)
+        if (( ${#files[@]} > 0 )); then
+            printf '😎\n'
+        else
+            printf '\n'
+        fi
+        ;;
+    --pid)
+        target_pid=${2-}
+        pid_alive "$target_pid" || exit 0
+        run_inhibited "Waiting for PID $target_pid" bash -c 'while kill -0 "$1" 2>/dev/null; do sleep 5; done' _ "$target_pid"
+        ;;
+    --proc)
+        proc_name=${2-}
+        [[ -n "$proc_name" ]] && pgrep -x "$proc_name" >/dev/null 2>&1 || exit 0
+        run_inhibited "Waiting for $proc_name" bash -c 'while pgrep -x "$1" >/dev/null 2>&1; do sleep 5; done' _ "$proc_name"
+        ;;
+    --)
+        shift
+        [[ $# -gt 0 ]] || exit 1
+        run_inhibited "$1" "$@"
+        ;;
+    *)
+        echo "Usage: $(basename "$0") [toggle|on|off|status|--pid PID|--proc NAME|-- CMD...]" >&2
+        exit 1
+        ;;
+esac

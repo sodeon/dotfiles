@@ -1,6 +1,7 @@
 #!/bin/bash -u
 # Fold/expand status helper for Waybar (preserves i3block-{cpu,mem,net} icon toggle UX)
-# Uses cached kernel counters (/proc/stat, /sys/class/net) so clicks toggle instantly (0ms sleep).
+# When folded, exits immediately with the static icon (zero /proc, /sys, or subprocess calls).
+# When expanded, reads live kernel counters (/proc/stat, /sys/class/net) with zero tooltips.
 kind=${1-}
 action=${2-}
 token="/tmp/waybar-stat-$kind"
@@ -8,15 +9,58 @@ state="/tmp/waybar-stat-$kind.state"
 
 if [[ "$action" == "toggle" ]]; then
     if [[ -f "$token" ]]; then
-        rm -f "$token"
+        rm -f "$token" "$state"
     else
         touch "$token"
     fi
     exit 0
 fi
 
+emit_json() {
+    local text=$1 cls=${2-}
+    text=${text//\\/\\\\}; text=${text//\"/\\\"}; text=${text//$'\n'/\\n}
+    if [[ -n "$cls" ]]; then
+        printf '{"text":"%s","class":"%s"}\n' "$text" "$cls"
+    else
+        printf '{"text":"%s"}\n' "$text"
+    fi
+}
+
+read_cpu_temp() {
+    local f label val tccd="" tdie="" tctl="" pkg=""
+    for f in /sys/class/hwmon/hwmon*/temp*_label; do
+        [[ -r "$f" && -r "${f%_label}_input" ]] || continue
+        read -r label < "$f"
+        case "$label" in
+            Tccd1)          read -r val < "${f%_label}_input"; tccd=$((val / 1000)) ;;
+            Tdie)           read -r val < "${f%_label}_input"; tdie=$((val / 1000)) ;;
+            Tctl)           read -r val < "${f%_label}_input"; tctl=$((val / 1000)) ;;
+            "Package id 0") read -r val < "${f%_label}_input"; pkg=$((val / 1000)) ;;
+        esac
+    done
+    if [[ -n "$tccd" ]]; then printf '%s' "$tccd"
+    elif [[ -n "$tdie" ]]; then printf '%s' "$tdie"
+    elif [[ -n "$tctl" ]]; then printf '%s' "$tctl"
+    elif [[ -n "$pkg" ]]; then printf '%s' "$pkg"
+    elif command -v sensors >/dev/null 2>&1; then
+        sensors 2>/dev/null | awk '
+            /Tccd1:/ { gsub(/^\+|\..*$/, "", $2); tccd=$2 }
+            /Tdie:/  { gsub(/^\+|\..*$/, "", $2); tdie=$2 }
+            /Tctl:/  { gsub(/^\+|\..*$/, "", $2); tctl=$2 }
+            /Package id 0:/ { gsub(/^\+|\..*$/, "", $4); pkg=$4 }
+            END {
+                if (tccd != "") printf "%s", tccd;
+                else if (tdie != "") printf "%s", tdie;
+                else if (tctl != "") printf "%s", tctl;
+                else if (pkg != "") printf "%s", pkg;
+            }
+        '
+    fi
+}
+
 case "$kind" in
     cpu)
+        [[ -f "$token" ]] || { printf '{"text":"⚛"}\n'; exit 0; }
         read -r _ u n s id io irq sirq st _ < /proc/stat
         total=$((u + n + s + id + io + irq + sirq + st))
         idle=$((id + io))
@@ -24,43 +68,40 @@ case "$kind" in
         [[ -r "$state" ]] && read -r prev_total prev_idle < "$state" || true
         printf '%s %s\n' "$total" "$idle" > "${state}.$$" && mv -f "${state}.$$" "$state"
 
-        if [[ -f "$token" ]]; then
-            dt=$((total - prev_total))
-            di=$((idle - prev_idle))
-            if (( dt > 0 && prev_total > 0 )); then
-                usage=$(( (dt - di) * 100 / dt ))
-            else
-                usage=0
-            fi
-            temp=$(sensors 2>/dev/null | awk '
-                /Tccd1:/ { gsub(/^\+|\..*$/, "", $2); tccd=$2 }
-                /Tdie:/  { gsub(/^\+|\..*$/, "", $2); tdie=$2 }
-                /Tctl:/  { gsub(/^\+|\..*$/, "", $2); tctl=$2 }
-                /Package id 0:/ { gsub(/^\+|\..*$/, "", $4); pkg=$4 }
-                END {
-                    if (tccd != "") print tccd;
-                    else if (tdie != "") print tdie;
-                    else if (tctl != "") print tctl;
-                    else if (pkg != "") print pkg;
-                }
-            ')
-            if [[ -n "$temp" ]]; then
-                echo "${usage}%   ${temp}°"
-            else
-                echo "${usage}%"
-            fi
+        dt=$((total - prev_total))
+        di=$((idle - prev_idle))
+        if (( dt > 0 && prev_total > 0 )); then
+            usage=$(( (dt - di) * 100 / dt ))
         else
-            echo "⚛"
+            usage=0
         fi
+        temp=$(read_cpu_temp)
+        if [[ -n "$temp" ]]; then
+            status="${usage}%   ${temp}°"
+        else
+            status="${usage}%"
+        fi
+        cls=""
+        if (( usage >= 90 )) || [[ -n "$temp" && "$temp" -ge 85 ]]; then
+            cls="critical"
+        elif (( usage >= 75 )) || [[ -n "$temp" && "$temp" -ge 75 ]]; then
+            cls="warning"
+        fi
+        emit_json "$status" "$cls"
         ;;
     mem)
-        if [[ -f "$token" ]]; then
-            mem_stat
-        else
-            echo "⛁"
-        fi
+        [[ -f "$token" ]] || { printf '{"text":"⛁"}\n'; exit 0; }
+        mapfile -t mem_lines < <(mem_stat)
+        status=${mem_lines[0]-}
+        cls=""
+        case "${mem_lines[2]-}" in
+            "#FF0000") cls="critical" ;;
+            "#FFFC00") cls="warning" ;;
+        esac
+        emit_json "$status" "$cls"
         ;;
     net)
+        [[ -f "$token" ]] || { printf '{"text":"☎"}\n'; exit 0; }
         iface=$(ip route show default 2>/dev/null | awk '{print $5; exit}')
         if [[ -n "$iface" && -r "/sys/class/net/$iface/statistics/rx_bytes" ]]; then
             now_ms=$(date +%s%3N)
@@ -70,32 +111,41 @@ case "$kind" in
             [[ -r "$state" ]] && read -r prev_ms prev_rx prev_tx prev_iface < "$state" || true
             printf '%s %s %s %s\n' "$now_ms" "$rx" "$tx" "$iface" > "${state}.$$" && mv -f "${state}.$$" "$state"
 
-            if [[ -f "$token" ]]; then
-                dt=$((now_ms - prev_ms))
-                if [[ "$prev_iface" == "$iface" ]] && (( dt > 0 && dt <= 60000 && rx >= prev_rx && tx >= prev_tx )); then
-                    dr=$(( (rx - prev_rx) * 1000 / dt ))
-                    dtx=$(( (tx - prev_tx) * 1000 / dt ))
-                else
-                    dr=0
-                    dtx=0
-                fi
-                awk -v r="$dr" -v t="$dtx" '
-                    function fmt(b){
-                        if(b>=1048576) return sprintf("%.1fM", b/1048576);
-                        if(b>=1024)    return sprintf("%.0fK", b/1024);
-                        return sprintf("%dB", b);
-                    }
-                    BEGIN { printf "↓%s ↑%s\n", fmt(r), fmt(t); }
-                '
+            dt=$((now_ms - prev_ms))
+            if [[ "$prev_iface" == "$iface" ]] && (( dt > 0 && dt <= 60000 && rx >= prev_rx && tx >= prev_tx )); then
+                dr=$(( (rx - prev_rx) * 1000 / dt ))
+                dtx=$(( (tx - prev_tx) * 1000 / dt ))
             else
-                echo "☎"
+                dr=0
+                dtx=0
             fi
+            status=$(awk -v r="$dr" -v t="$dtx" '
+                function fmt(b){
+                    if(b>=1048576) return sprintf("%.1fM", b/1048576);
+                    if(b>=1024)    return sprintf("%.0fK", b/1024);
+                    return sprintf("%dB", b);
+                }
+                BEGIN { printf "↓%s ↑%s", fmt(r), fmt(t); }
+            ')
         else
-            if [[ -f "$token" ]]; then
-                echo "offline"
-            else
-                echo "☎"
-            fi
+            status="offline"
         fi
+        emit_json "$status"
+        ;;
+    brightness)
+        if [[ ! -s /tmp/brightness ]]; then
+            monitor-control b >/dev/null 2>&1 || true
+        fi
+        lines=()
+        if [[ -r /tmp/brightness ]]; then
+            mapfile -t lines < /tmp/brightness
+        fi
+        val=""
+        if (( ${#lines[@]} >= 3 )); then
+            val=${lines[1]}
+        elif (( ${#lines[@]} >= 1 )); then
+            val=${lines[0]}
+        fi
+        emit_json "$val"
         ;;
 esac

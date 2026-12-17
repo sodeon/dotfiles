@@ -59,6 +59,29 @@ window#waybar {
     color: #ffffff;
 }
 
+#custom-mem.warning,
+#custom-cpu.warning {
+    color: #fffc00;
+}
+
+#custom-mem.critical,
+#custom-cpu.critical {
+    color: #ff5555;
+    font-weight: bold;
+}
+
+#privacy-item {
+    padding: 0 3px;
+}
+
+#privacy-item.screenshare {
+    color: #ff7777;
+}
+
+#privacy-item.audio-in {
+    color: #ffaa44;
+}
+
 #custom-brightness,
 #pulseaudio {
     color: #66ff66;
