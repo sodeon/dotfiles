@@ -26,7 +26,7 @@ reading_brightness=0
 reading_contrast=35
 color_temperature_reading=5 # 6500K
 
-video_brightness=15
+video_brightness=0
 video_contrast=50
 color_temperature_video=6 # 7500K
 

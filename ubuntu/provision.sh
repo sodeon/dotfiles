@@ -42,6 +42,7 @@ apt-force install \
     zsh tmux fd-find highlight dos2unix ripgrep fzf bc \
     htop iftop iotop nmon sysstat btop \
     ranger libimage-exiftool-perl mediainfo docx2txt odt2txt ffmpegthumbnailer ffmpeg \
+    poppler-utils resvg zoxide \
     imagemagick ncdu moreutils tree \
     curl wget openssh-client traceroute mtr netcat-openbsd \
     bsdmainutils fastfetch \
@@ -140,10 +141,26 @@ if [ ! -f /usr/lib/x86_64-linux-gnu/rofi/libcalc.so ] && [ ! -f /usr/lib/x86_64-
     cd-before-temp
 fi
 
+# Yazi file manager (official Linux x86_64 release -> ~/.local/bin)
+if [ ! -x "$HOME/.local/bin/yazi" ] && ! command -v yazi >/dev/null 2>&1; then
+    cd-temp
+    yazi_zip="yazi-x86_64-unknown-linux-gnu.zip"
+    curl -fLo "$yazi_zip" "https://github.com/sxyazi/yazi/releases/latest/download/$yazi_zip"
+    7z x -y "$yazi_zip" >/dev/null
+    mkdir -p "$HOME/.local/bin"
+    install -m 0755 yazi-x86_64-unknown-linux-gnu/{yazi,ya} "$HOME/.local/bin/"
+    cd-before-temp
+fi
+
 # Restore dotfiles & post-installation config
 #------------------------------------------------------------------------------
 chmod +x ./restore.sh
 ./restore.sh "${DOTFILES_MACHINE:-desktop}"
+
+# Install Yazi third-party plugins declared in ~/.config/yazi/package.toml
+if [ -x "$HOME/.local/bin/ya" ] && [ -f "$HOME/.config/yazi/package.toml" ]; then
+    "$HOME/.local/bin/ya" pkg install || true
+fi
 
 git config --global credential.helper 'cache --timeout=7200'
 git config --global diff.tool vimdiff

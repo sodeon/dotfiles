@@ -1,0 +1,119 @@
+#:schema https://yazi-rs.github.io/schemas/yazi.json
+
+[mgr]
+# Base ratio is 3-pane [15, 45, 55]; init.lua calls toggle-pane min-parent on startup
+# so Yazi opens as 2-pane [0, 45, 55] (45:55) and `za` toggles 3-pane [15, 45, 55].
+ratio          = [ 15, 45, 55 ]
+sort_by        = "mtime"
+sort_reverse   = true
+sort_sensitive = false
+sort_dir_first = true
+sort_translit  = false
+sort_fallback  = "natural"
+linemode       = "size"
+show_hidden    = true
+show_symlink   = true
+scrolloff      = 8
+mouse_events   = [ "click", "scroll", "drag" ]
+
+[preview]
+wrap          = "yes"
+tab_size      = 4
+max_width     = 1600
+max_height    = 1600
+image_delay   = 20
+image_filter  = "triangle"
+image_quality = 90
+
+[tasks]
+file_workers    = 4
+plugin_workers  = 5
+fetch_workers   = 5
+preload_workers = 3
+process_workers = 5
+image_alloc     = 1073741824 # 1 GiB for high-res photos & RAW
+image_bound     = [ 15000, 15000 ]
+
+[opener]
+edit = [
+	{ run = "${EDITOR:-vim} %s", desc = "vim",  for = "unix", block = true },
+	{ run = "gvim %s",           desc = "gvim", for = "unix", orphan = true },
+]
+image = [
+	{ run = "swayimg %s", desc = "swayimg", for = "unix", orphan = true },
+	{ run = "xnview %s",  desc = "xnview",  for = "unix", orphan = true },
+	{ run = "gimp %s",    desc = "gimp",    for = "unix", orphan = true },
+]
+raw = [
+	{ run = "xnview %s",  desc = "xnview",  for = "unix", orphan = true },
+	{ run = "swayimg %s", desc = "swayimg", for = "unix", orphan = true },
+]
+video = [
+	{ run = "mpv %s",       desc = "mpv",       for = "unix", orphan = true },
+	{ run = "mpv-slog3 %s", desc = "mpv-slog3", for = "unix", orphan = true },
+	{ run = "mpv-ilog %s",  desc = "mpv-ilog",  for = "unix", orphan = true },
+]
+audio = [
+	{ run = "mpv %s", desc = "mpv (terminal)", for = "unix", block = true },
+]
+pdf = [
+	{ run = "zathura %s", desc = "zathura", for = "unix", orphan = true },
+]
+open = [
+	{ run = "xdg-open %s1", desc = "xdg-open", for = "unix", orphan = true },
+]
+extract = [
+	{ run = "ya pub extract --list %s", desc = "Extract here" },
+]
+reveal = [
+	{ run = "clear; exiftool %s1; echo 'Press enter to exit'; read _", desc = "Show EXIF",       for = "unix", block = true },
+	{ run = "clear; mediainfo %s1; echo 'Press enter to exit'; read _", desc = "Show MediaInfo", for = "unix", block = true },
+]
+
+[open]
+prepend_rules = [
+	# Camera RAW (must precede image/* because file(1) may report image/tiff)
+	{ url = "*.{arw,ARW,nef,NEF,raf,RAF,dng,DNG,cr2,CR2,cr3,CR3,orf,ORF,rw2,RW2}", use = [ "raw", "reveal" ] },
+	# PDF & DjVu / Comic
+	{ mime = "application/pdf", use = [ "pdf", "open", "reveal" ] },
+	{ url = "*.{djvu,cbz,cbr}", use = [ "pdf", "open", "reveal" ] },
+	# Images
+	{ mime = "image/svg+xml", use = [ "image", "open", "edit", "reveal" ] },
+	{ mime = "image/*",       use = [ "image", "open", "reveal" ] },
+	# Video (including legacy extensions from rifle.conf)
+	{ url = "*.{rmvb,RMVB,vob,VOB,ts,TS,m2ts,M2TS}", use = [ "video", "reveal" ] },
+	{ mime = "video/*", use = [ "video", "reveal" ] },
+	# Audio
+	{ mime = "audio/*", use = [ "audio", "video", "reveal" ] },
+	# Text / Code
+	{ mime = "text/*", use = [ "edit", "open", "reveal" ] },
+	{ mime = "application/{json,ndjson,javascript,xml,x-sh,toml,yaml}", use = [ "edit", "open", "reveal" ] },
+]
+
+[plugin]
+prepend_fetchers = [
+	{ url = "*",  run = "git", group = "git" },
+	{ url = "*/", run = "git", group = "git" },
+]
+
+prepend_preloaders = [
+	# Camera RAW embedded JPEG extraction via exiftool (~15ms)
+	{ url = "*.{arw,ARW,nef,NEF,raf,RAF,dng,DNG,cr2,CR2,cr3,CR3,orf,ORF,rw2,RW2}", run = "raw-preview" },
+	# Video / Audio / Image thumbnail + mediainfo
+	{ mime = "{audio,video,image}/*", run = "mediainfo" },
+]
+
+prepend_previewers = [
+	# Camera RAW: Sixel thumbnail + EXIF summary
+	{ url = "*.{arw,ARW,nef,NEF,raf,RAF,dng,DNG,cr2,CR2,cr3,CR3,orf,ORF,rw2,RW2}", run = "raw-preview" },
+	# Video / Audio / Image: Sixel thumbnail + mediainfo table
+	{ mime = "{audio,video,image}/*", run = "mediainfo" },
+]
+
+prepend_spotters = [
+	# <Tab> Spotter: full EXIF for RAW & images
+	{ url = "*.{arw,ARW,nef,NEF,raf,RAF,dng,DNG,cr2,CR2,cr3,CR3,orf,ORF,rw2,RW2}", run = "raw-preview" },
+	{ mime = "image/*", run = "raw-preview" },
+	# <Tab> Spotter: codec, FPS, pix_fmt, color_transfer / primaries / space for video
+	{ mime = "video/*", run = "video-spot" },
+]
