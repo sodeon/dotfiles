@@ -390,6 +390,29 @@ final class VivaldiAXController {
         return cleared
     }
 
+    private func hasNCItems(_ wins: [AXUIElement]) -> Bool {
+        func scan(_ el: AXUIElement, depth: Int) -> Bool {
+            if depth > 12 { return false }
+            var srObj: AnyObject?
+            AXUIElementCopyAttributeValue(el, kAXSubroleAttribute as CFString, &srObj)
+            if let sr = srObj as? String, sr.hasPrefix("AXNotificationCenter") {
+                return true
+            }
+            var chObj: AnyObject?
+            if AXUIElementCopyAttributeValue(el, kAXChildrenAttribute as CFString, &chObj) == .success,
+               let ch = chObj as? [AXUIElement] {
+                for c in ch {
+                    if scan(c, depth: depth + 1) { return true }
+                }
+            }
+            return false
+        }
+        for w in wins {
+            if scan(w, depth: 0) { return true }
+        }
+        return false
+    }
+
     private func sweepNCWindows(_ axApp: AXUIElement, maxPasses: Int = 10) -> Int {
         var total = 0
         for _ in 0..<maxPasses {
@@ -401,7 +424,7 @@ final class VivaldiAXController {
             }
             total += passCleared
             if passCleared == 0 { break }
-            usleep(220_000)
+            usleep(90_000)
         }
         return total
     }
@@ -425,8 +448,9 @@ final class VivaldiAXController {
         }
         let axApp = AXUIElementCreateApplication(ncApp.processIdentifier)
 
-        // Pass 1: Immediately clear any floating alerts/banners already exposed in AXWindows (e.g. AXNotificationCenterAlert)
-        let p1 = sweepNCWindows(axApp, maxPasses: 4)
+        // Pass 1: Immediately clear any floating alerts/banners already exposed in AXWindows (0ms if none)
+        let initWins = ncWindows(axApp)
+        let p1 = initWins.isEmpty ? 0 : sweepNCWindows(axApp, maxPasses: 4)
 
         // Pass 2: Open Notification Center drawer via Fn+N (ONLY check drawer markers, never !ncWindows.isEmpty)
         let drawerWasOpen = isNCDrawerOpen(ncWindows(axApp))
@@ -434,12 +458,15 @@ final class VivaldiAXController {
         if !drawerWasOpen {
             toggleNotifications()
             weOpenedDrawer = true
-            for _ in 0..<25 {
-                usleep(40_000)
+            for _ in 0..<28 {
+                usleep(25_000)
                 if isNCDrawerOpen(ncWindows(axApp)) { break }
             }
-            // Wait for SwiftUI Notification Center list & stacks to finish populating
-            usleep(320_000)
+            // Wait briefly only if notification items haven't populated yet
+            for _ in 0..<4 {
+                if hasNCItems(ncWindows(axApp)) { break }
+                usleep(30_000)
+            }
         }
 
         let p2 = sweepNCWindows(axApp, maxPasses: 10)

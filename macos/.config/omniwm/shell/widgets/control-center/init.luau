@@ -597,14 +597,31 @@ local function nButton(title, action)
     }
 end
 
-local function visibleItems(value)
+local function visibleItems(value, ctx)
     if not value then return {} end
-    if not value.dispatched or #value.dispatched == 0 then return value.items or {} end
     local dispatched = {}
-    for _, id in value.dispatched or {} do dispatched[string.lower(id)] = true end
+    for _, id in value.dispatched or {} do
+        dispatched[string.lower(id)] = true
+    end
+    local now = ctx and ctx.data and ctx.data.seconds or 0
+    local cleared = ctx and ctx.state and ctx.state.clearedIds or nil
+    if cleared then
+        for id, untilTs in pairs(cleared) do
+            if untilTs > now then
+                dispatched[id] = true
+            else
+                cleared[id] = nil
+            end
+        end
+    end
+    if next(dispatched) == nil then
+        return value.items or {}
+    end
     local items = {}
     for _, item in value.items or {} do
-        if not dispatched[string.lower(item.id)] then items[#items + 1] = item end
+        if not dispatched[string.lower(item.id)] then
+            items[#items + 1] = item
+        end
     end
     return items
 end
@@ -946,22 +963,22 @@ end
 local function notificationsPanel(ctx, L: DashLayout)
     local value = ctx.data.notifications
     syncReplies(ctx, value)
-    local items = visibleItems(value)
+    local items = visibleItems(value, ctx)
     local busy = value and ((value.action and value.action.state == "pending") or (value.dismissAll and value.dismissAll.active))
     local pages = math.max(1, math.ceil(#items / PAGE))
     local page = math.clamp(ctx.state.page or 1, 1, pages)
-    local clearing = (ctx.state.clearingUntil or 0) > (ctx.data.seconds or 0)
-    if #items == 0 and clearing then
-        ctx.state.clearingUntil = 0
-        clearing = false
-    end
     local headerTitle = if #items > 0 then string.format("Notifications (%d)", #items) else "Notifications"
     local header = ui.row{ w = L.notifW, gap = 4,
         dashHeading(headerTitle),
         ui.box{ grow = 1 },
-        nButton(if clearing then "Clearing…" else "Clear All",
-            if #items > 0 and not clearing then function()
-                ctx.state.clearingUntil = (ctx.data.seconds or 0) + 3
+        nButton("Clear All",
+            if #items > 0 then function()
+                local now = ctx.data.seconds or 0
+                local cleared = ctx.state.clearedIds or {}
+                for _, item in ipairs(items) do
+                    cleared[string.lower(item.id)] = now + 12
+                end
+                ctx.state.clearedIds = cleared
                 omniwm.invokeFlexCommand("clear-all-notifications")
             end else nil),
         nButton("Native", function() omniwm.invokeFlexCommand("open-native-notifications") end),
