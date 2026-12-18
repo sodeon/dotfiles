@@ -2,7 +2,7 @@ import Darwin
 import Foundation
 
 // Event-driven 3-finger trackpad gesture daemon:
-// - 3-finger horizontal swipe (left or right) -> OmniWM MRU back-and-forth workspace
+// - 3-finger horizontal swipe (left or right) -> Same non-empty MRU logic as Left Cmd tap (init.luau switchPrevNonEmpty)
 // - 3-finger swipe DOWN                       -> Toggle unified OmniWM Control Center + Notifications popout
 // - 3-finger swipe UP                         -> Yields cleanly to macOS native Mission Control
 // - 4-finger swipe                            -> Yields cleanly to OmniWM Niri scroll
@@ -45,6 +45,7 @@ typealias MTRegisterCallbackFn = @convention(c) (MTDeviceRef, MTContactCallback)
 typealias MTDeviceStartFn = @convention(c) (MTDeviceRef, Int32) -> Void
 
 final class SwipeTracker {
+    private let lock = NSLock()
     var tracking = false
     var triggered = false
     var lockedVertical = false
@@ -53,33 +54,73 @@ final class SwipeTracker {
     var lastTriggerTime: Double = 0
     let dispatchQueue = DispatchQueue(label: "com.andy.trackpad-mru-swipe.exec")
 
+    @discardableResult
+    private func runOmni(_ args: [String]) -> Int32 {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/opt/homebrew/bin/omniwmctl")
+        p.arguments = args
+        p.standardInput = FileHandle.nullDevice
+        p.standardOutput = FileHandle.nullDevice
+        p.standardError = FileHandle.nullDevice
+        do {
+            try p.run()
+            p.waitUntilExit()
+            return p.terminationStatus
+        } catch {
+            return -1
+        }
+    }
+
+    private func sendWorkerCommand(_ cmd: String) -> Bool {
+        let sockPath = "/tmp/vivaldi_ui.sock"
+        let fd = socket(AF_UNIX, SOCK_STREAM, 0)
+        guard fd >= 0 else { return false }
+        defer { close(fd) }
+
+        var tv = timeval(tv_sec: 1, tv_usec: 0)
+        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
+        setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
+
+        var addr = sockaddr_un()
+        addr.sun_family = sa_family_t(AF_UNIX)
+        let bytes = Array(sockPath.utf8CString)
+        withUnsafeMutablePointer(to: &addr.sun_path.0) { ptr in
+            for i in 0..<min(bytes.count, 104) {
+                ptr[i] = bytes[i]
+            }
+        }
+        let res = withUnsafePointer(to: &addr) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                connect(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
+            }
+        }
+        guard res == 0 else { return false }
+
+        let payload = cmd + "\n"
+        _ = payload.withCString { Darwin.write(fd, $0, strlen($0)) }
+        var buf = [UInt8](repeating: 0, count: 64)
+        let n = Darwin.read(fd, &buf, buf.count)
+        return n > 0
+    }
+
     func triggerMRU() {
         dispatchQueue.async {
-            let p = Process()
-            p.executableURL = URL(fileURLWithPath: "/opt/homebrew/bin/omniwmctl")
-            p.arguments = ["command", "switch-workspace", "back-and-forth"]
-            p.standardInput = FileHandle.nullDevice
-            p.standardOutput = FileHandle.nullDevice
-            p.standardError = FileHandle.nullDevice
-            try? p.run()
-            p.waitUntilExit()
+            // Trigger exact same non-empty MRU path as Left Cmd tap (Ctrl+Opt+Cmd+Minus -> init.luau switchPrevNonEmpty).
+            if !self.sendWorkerCommand("prev-ws") {
+                self.runOmni(["command", "switch-workspace", "back-and-forth"])
+            }
         }
     }
 
     func triggerControlCenter() {
         dispatchQueue.async {
-            let p = Process()
-            p.executableURL = URL(fileURLWithPath: "/opt/homebrew/bin/omniwmctl")
-            p.arguments = ["shell", "toggle", "control-center"]
-            p.standardInput = FileHandle.nullDevice
-            p.standardOutput = FileHandle.nullDevice
-            p.standardError = FileHandle.nullDevice
-            try? p.run()
-            p.waitUntilExit()
+            self.runOmni(["shell", "toggle", "control-center"])
         }
     }
 
     func handleFrame(touches: UnsafeMutablePointer<MTTouch>?, count: Int32, timestamp: Double) {
+        lock.lock()
+        defer { lock.unlock() }
         var activeCount = 0
         var sumX: Float = 0
         var sumY: Float = 0
@@ -192,7 +233,14 @@ if let list = mtCreateList()?.takeRetainedValue() as? [AnyObject] {
     }
 }
 
-signal(SIGTERM) { _ in exit(0) }
-signal(SIGINT) { _ in exit(0) }
+signal(SIGTERM, SIG_IGN)
+signal(SIGINT, SIG_IGN)
+let sigQueue = DispatchQueue(label: "com.andy.trackpad-mru-swipe.signals")
+let termSrc = DispatchSource.makeSignalSource(signal: SIGTERM, queue: sigQueue)
+termSrc.setEventHandler { _exit(0) }
+termSrc.resume()
+let intSrc = DispatchSource.makeSignalSource(signal: SIGINT, queue: sigQueue)
+intSrc.setEventHandler { _exit(0) }
+intSrc.resume()
 
 CFRunLoopRun()

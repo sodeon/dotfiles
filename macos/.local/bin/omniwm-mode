@@ -1,0 +1,162 @@
+#!/bin/bash
+set -euo pipefail
+# OmniWM permanent session controller (auto-starts at macOS login via LaunchAgent).
+# Usage: omniwm-mode <boot|start|stop|restart|status>
+
+export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:${PATH:-}"
+
+KARABINER_CLI="/Library/Application Support/org.pqrs/Karabiner-Elements/bin/karabiner_cli"
+if [[ ! -x "$KARABINER_CLI" ]]; then
+    KARABINER_CLI="/Applications/Karabiner-Elements.app/Contents/Helpers/karabiner_cli"
+fi
+
+OMNIWM_CTL="/opt/homebrew/bin/omniwmctl"
+WM_PROFILE="OmniWM Trial"
+PLIST_LABEL="com.andy.omniwm-autostart"
+PLIST_PATH="$HOME/Library/LaunchAgents/${PLIST_LABEL}.plist"
+
+BLACKOUT_BIN="$HOME/.local/bin/desktop-blackout"
+SWIPE_BIN="$HOME/.local/bin/trackpad-mru-swipe"
+
+select_profile() {
+    local name="$1"
+    local retries="${2:-3}"
+    if [[ ! -x "$KARABINER_CLI" ]]; then
+        echo "  [WARN] karabiner_cli not found." >&2
+        return 1
+    fi
+    local cur
+    cur=$("$KARABINER_CLI" --show-current-profile-name 2>/dev/null || true)
+    if [[ "$cur" == "$name" ]]; then
+        return 0
+    fi
+    local i
+    for ((i = 1; i <= retries; i++)); do
+        if "$KARABINER_CLI" --select-profile "$name" >/dev/null 2>&1; then
+            return 0
+        fi
+        sleep 0.5
+    done
+    return 1
+}
+
+ensure_hidden_chrome() {
+    local cur_dock cur_mb
+    cur_dock=$(osascript -e 'tell application "System Events" to get autohide of dock preferences' 2>/dev/null || echo "false")
+    if [[ "$cur_dock" != "true" ]]; then
+        osascript -e 'tell application "System Events" to set autohide of dock preferences to true' >/dev/null 2>&1 || true
+    fi
+    cur_mb=$(osascript -e 'tell application "System Events" to get autohide menu bar of dock preferences' 2>/dev/null || echo "false")
+    if [[ "$cur_mb" != "true" ]]; then
+        osascript -e 'tell application "System Events" to set autohide menu bar of dock preferences to true' >/dev/null 2>&1 || true
+    fi
+}
+
+start_daemon() {
+    local bin="$1"
+    local name="$2"
+    if [[ -x "$bin" ]] && ! pgrep -x "$name" >/dev/null 2>&1; then
+        nohup "$bin" >/dev/null 2>&1 </dev/null &
+    fi
+}
+
+stop_daemons() {
+    osascript -e 'tell application "OmniWM" to quit' >/dev/null 2>&1 || true
+    for _ in $(seq 1 20); do
+        pgrep -x OmniWM >/dev/null 2>&1 || break
+        sleep 0.1
+    done
+    pkill -x OmniWM 2>/dev/null || true
+    pkill -TERM -x vivaldi-ui-worker 2>/dev/null || true
+    pkill -TERM -x desktop-blackout 2>/dev/null || true
+    pkill -TERM -x trackpad-mru-swipe 2>/dev/null || true
+}
+
+start_session() {
+    local is_boot="${1:-0}"
+    local kb_retries=3
+    [[ "$is_boot" == "1" ]] && kb_retries=20
+
+    ensure_hidden_chrome
+    start_daemon "$BLACKOUT_BIN" "desktop-blackout"
+    start_daemon "$SWIPE_BIN" "trackpad-mru-swipe"
+    select_profile "$WM_PROFILE" "$kb_retries" || echo "  [WARN] Could not switch Karabiner profile yet" >&2
+
+    if ! pgrep -x OmniWM >/dev/null 2>&1; then
+        open -a OmniWM
+    fi
+
+    if [[ -x "$OMNIWM_CTL" ]]; then
+        for _ in $(seq 1 40); do
+            if "$OMNIWM_CTL" ping >/dev/null 2>&1; then
+                echo "  [OK] OmniWM IPC ready (pong)"
+                break
+            fi
+            sleep 0.15
+        done
+    fi
+}
+
+cmd_boot() {
+    echo "==> [boot] Starting OmniWM session ($(date '+%Y-%m-%d %H:%M:%S'))..."
+    start_session 1
+}
+
+cmd_start() {
+    echo "==> Starting OmniWM session..."
+    start_session 0
+    cmd_status
+}
+
+cmd_stop() {
+    echo "==> Stopping OmniWM & companion daemons..."
+    stop_daemons
+    cmd_status
+}
+
+cmd_restart() {
+    echo "==> Restarting OmniWM & companion daemons..."
+    stop_daemons
+    sleep 0.3
+    start_session 0
+    cmd_status
+}
+
+cmd_status() {
+    local cur_prof omni_state ipc_state dock_ah mb_ah bo_state sw_state v_state auto_state
+    cur_prof=$("$KARABINER_CLI" --show-current-profile-name 2>/dev/null || echo "unknown")
+    if [[ -f "$PLIST_PATH" ]]; then
+        auto_state="enabled (LaunchAgent: $PLIST_LABEL)"
+    else
+        auto_state="not installed"
+    fi
+    omni_state=$(pgrep -x OmniWM >/dev/null 2>&1 && echo "running (pid $(pgrep -x OmniWM | head -n 1))" || echo "stopped")
+    ipc_state=$([[ -x "$OMNIWM_CTL" ]] && "$OMNIWM_CTL" ping >/dev/null 2>&1 && echo "connected (pong)" || echo "offline")
+    bo_state=$(pgrep -x desktop-blackout >/dev/null 2>&1 && echo "running (pid $(pgrep -x desktop-blackout | head -n 1))" || echo "stopped")
+    sw_state=$(pgrep -x trackpad-mru-swipe >/dev/null 2>&1 && echo "running (pid $(pgrep -x trackpad-mru-swipe | head -n 1))" || echo "stopped")
+    v_state=$(pgrep -x vivaldi-ui-worker >/dev/null 2>&1 && echo "running (pid $(pgrep -x vivaldi-ui-worker | head -n 1))" || echo "stopped")
+    dock_ah=$(defaults read com.apple.dock autohide 2>/dev/null || echo "0")
+    mb_ah=$(osascript -e 'tell application "System Events" to get autohide menu bar of dock preferences' 2>/dev/null || echo "unknown")
+
+    printf "Login Autostart   : %s\n" "$auto_state"
+    printf "Karabiner Profile : %s\n" "$cur_prof"
+    printf "OmniWM App        : %s\n" "$omni_state"
+    printf "OmniWM IPC        : %s\n" "$ipc_state"
+    printf "Desktop Blackout  : %s\n" "$bo_state"
+    printf "Trackpad MRU      : %s\n" "$sw_state"
+    printf "Vivaldi UI Worker : %s\n" "$v_state"
+    printf "Dock Autohide     : %s\n" "$dock_ah"
+    printf "Menu Bar Autohide : %s\n" "$mb_ah"
+}
+
+case "${1:-status}" in
+    boot)       cmd_boot ;;
+    start|on)   cmd_start ;;
+    stop|off)   cmd_stop ;;
+    restart)    cmd_restart ;;
+    status)     cmd_status ;;
+    *)
+        echo "Usage: $(basename "$0") <boot|start|stop|restart|status>" >&2
+        exit 1
+        ;;
+esac

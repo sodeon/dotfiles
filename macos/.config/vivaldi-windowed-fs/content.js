@@ -7,7 +7,6 @@
   const STYLE_ID = "__vwfs_style__";
   const MSG_ENTER = "__vwfs_iframe_enter__";
   const MSG_EXIT = "__vwfs_iframe_exit__";
-  const MSG_CMD_ENTER = "__vwfs_cmd_enter__";
   const MSG_CMD_EXIT = "__vwfs_cmd_exit__";
 
   // Save native Fullscreen API references so we can pass straight through
@@ -190,39 +189,6 @@
     return el;
   }
 
-  function findBestVideoTarget() {
-    // YouTube watch page: use ytd-watch-flexy as logical target so YouTube player syncs cleanly
-    const watchFlexy = document.querySelector("ytd-watch-flexy");
-    if (watchFlexy) {
-      const mp = watchFlexy.querySelector("#movie_player");
-      if (mp && mp.querySelector("video")) {
-        const r = mp.getBoundingClientRect();
-        if (r.width >= 200 && r.height >= 120) {
-          return watchFlexy;
-        }
-      }
-    }
-    const mp = document.getElementById("movie_player");
-    if (mp && mp.querySelector("video")) {
-      const r = mp.getBoundingClientRect();
-      if (r.width >= 200 && r.height >= 120) {
-        return mp;
-      }
-    }
-    // Generic HTML5 video player: pick largest visible <video>
-    let best = null;
-    let bestArea = 0;
-    for (const v of document.querySelectorAll("video")) {
-      const r = v.getBoundingClientRect();
-      const area = r.width * r.height;
-      if (r.width >= 200 && r.height >= 120 && area > bestArea) {
-        bestArea = area;
-        best = v;
-      }
-    }
-    return best;
-  }
-
   function enterWindowedFullscreen(el) {
     if (!el || !(el instanceof Element)) return Promise.resolve();
     if (fsLogicalEl === el) {
@@ -309,22 +275,6 @@
     return Promise.resolve();
   }
 
-  function handleCmdEnter() {
-    if (fsLogicalEl) {
-      hideWindowTitle();
-      return;
-    }
-    const target = findBestVideoTarget();
-    if (target) {
-      enterWindowedFullscreen(target);
-      return;
-    }
-    // Forward to child iframes (embedded video players)
-    for (const frame of document.querySelectorAll("iframe")) {
-      try { frame.contentWindow?.postMessage({ type: MSG_CMD_ENTER }, "*"); } catch (_) {}
-    }
-  }
-
   function handleCmdExit() {
     if (fsLogicalEl) {
       exitWindowedFullscreen(false, true);
@@ -348,8 +298,6 @@
       }
     } else if (e.data.type === MSG_EXIT && fsLogicalEl) {
       exitWindowedFullscreen(false, e.source === fsChildFrame);
-    } else if (e.data.type === MSG_CMD_ENTER) {
-      handleCmdEnter();
     } else if (e.data.type === MSG_CMD_EXIT) {
       handleCmdExit();
     }
@@ -473,12 +421,6 @@
   window.addEventListener(
     "keydown",
     (e) => {
-      if (e.key === "F18") {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        handleCmdEnter();
-        return;
-      }
       if (e.key === "F19") {
         e.preventDefault();
         e.stopImmediatePropagation();

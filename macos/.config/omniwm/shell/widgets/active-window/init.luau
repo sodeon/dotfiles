@@ -3,7 +3,45 @@
 
 local look = require("../lib/look")
 
-local VIVALDI_FS_MARKER = "\u{200B}\u{200C}\u{200D}"
+local function sanitizeShellKey(s: string): string
+    return (string.gsub(s, "[^%w_]", "_"))
+end
+
+local function parseMonitorGeo(raw: string?): (number?, number?)
+    if type(raw) ~= "string" then
+        return nil
+    end
+    local fw, _, vw, _, nLeft = string.match(raw, "^(%d+),(%d+),(%d+),(%d+),(%d+),(%d+),(%d+)$")
+    local nfw, nvw, nnl = tonumber(fw), tonumber(vw), tonumber(nLeft)
+    if nfw and nfw > 0 then
+        return nvw or nfw, nnl or 0
+    end
+    return nil
+end
+
+local function dynamicMaxWidth(ctx, bar): number
+    local vars = ctx.data.vars or {}
+    local w, notchLeft = nil, nil
+    if bar and bar.monitorId and bar.monitorId ~= "" then
+        w, notchLeft = parseMonitorGeo(vars["mon_geo_" .. sanitizeShellKey(bar.monitorId)])
+    end
+    if not w and bar and bar.monitor and bar.monitor ~= "" then
+        w, notchLeft = parseMonitorGeo(vars["mon_geo_name_" .. sanitizeShellKey(bar.monitor)])
+    end
+    if not w then
+        w, notchLeft = parseMonitorGeo(vars["mon_geo_active"])
+    end
+    if not w then
+        return 440
+    end
+    local scale = look.scale(ctx)
+    local wsCount = if bar and bar.workspaces then #bar.workspaces else 3
+    local wsEst = wsCount * 28 * scale + 20
+    if notchLeft and notchLeft > 0 then
+        return math.clamp(math.floor(notchLeft - wsEst - 32), 140, 800)
+    end
+    return math.clamp(math.floor(w * 0.45 - wsEst - 32), 200, 1000)
+end
 
 local function activeWindowPosition(bar): (number, number)
     if not bar or not bar.workspaces then
@@ -44,19 +82,20 @@ local function model(ctx)
     local display = settings.display or "text_only"
     local showText = display ~= "icon_only" and not data.bar.style.vertical
     local rawTitle = if data.title ~= "" then data.title else data.app
-    local title = string.gsub(rawTitle, VIVALDI_FS_MARKER, "")
-    title = string.gsub(title, "^[Yy]azi:%s*", "")
+    local title = string.gsub(rawTitle, "^[Yy]azi:%s*", "")
     if title == "" then
         title = rawTitle
     end
     local winIndex, winTotal = activeWindowPosition(data.bar)
+    local configuredMax = tonumber(settings.maxWidth)
+    local maxWidth = if configuredMax and configuredMax > 0 then configuredMax else dynamicMaxWidth(ctx, data.bar)
     return { app = data.app, bundle = data.bundle, display = display,
         title = title,
         winIndex = winIndex,
         winTotal = winTotal,
         help = if data.title ~= "" then data.app .. " — " .. data.title else data.app,
         showIcon = display ~= "text_only" or not showText, showText = showText,
-        maxWidth = tonumber(settings.maxWidth) or 520 }
+        maxWidth = maxWidth }
 end
 
 function render(ctx)

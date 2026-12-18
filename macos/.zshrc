@@ -137,7 +137,7 @@ bindkey '\e,' copy-earlier-word
 # Added by Antigravity CLI installer
 export PATH="/Users/andy/.local/bin:$PATH"
 
-# OmniWM trial: let Alt+h/j/k/l (sent by Tab+h/j/k/l in Ghostty) cross into OmniWM from bare zsh
+# OmniWM: let Alt+h/j/k/l (sent by Right Cmd / Tab + h/j/k/l in Ghostty) cross into OmniWM from bare zsh
 if [[ -o interactive ]]; then
     _omniwm_focus() {
         local sock="${OMNIWM_SOCKET:-$HOME/Library/Application Support/com.barut.OmniWM/ipc.sock}"

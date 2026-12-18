@@ -14,8 +14,9 @@ local MOD_SHIFT = "Control+Option+Shift+Command+"
 wm.rule({ bundleId = "com.vivaldi.Vivaldi", assignToWorkspace = "1", layout = "tile", initialContainerPrimarySpan = 1.0 })
 wm.rule({ bundleId = "com.google.Chrome", assignToWorkspace = "1", layout = "tile", initialContainerPrimarySpan = 1.0 })
 
--- Ghostty running Yazi (dynamic title "Yazi: <cwd>") -> WS 3 (File); regular Ghostty stays on active WS (splits on WS 2)
-wm.rule({ bundleId = "com.mitchellh.ghostty", titleRegex = "(?i)yazi", assignToWorkspace = "3", layout = "tile", initialContainerPrimarySpan = 1.0 })
+-- Ghostty running Yazi (dynamic title "Yazi: <cwd>" set by yazi/init.lua) -> WS 3 (File);
+-- regular Ghostty stays on active WS even when cwd/filename contains "yazi".
+wm.rule({ bundleId = "com.mitchellh.ghostty", titleRegex = "^Yazi:", assignToWorkspace = "3", layout = "tile", initialContainerPrimarySpan = 1.0 })
 
 wm.rule({ bundleId = "com.google.antigravity", assignToWorkspace = "4", layout = "tile", initialContainerPrimarySpan = 1.0 })
 wm.rule({ bundleId = "com.blackmagic-design.DaVinciResolve", assignToWorkspace = "4", layout = "tile", initialContainerPrimarySpan = 1.0 })
@@ -50,16 +51,88 @@ local wsHistory: { string } = {}
 local lastLaunchAt: { [string]: number } = {}
 local lastBarWindowId: string? = nil
 local desiredBarBlank: boolean = false
-local vivaldiWorkerStarted: boolean = false
+local lastWorkerCheckAt: number = -999
 local VIVALDI_FS_HOST = "/Users/andy/.local/bin/vivaldi-fs-host"
 local WS_READS: { ConfigRead } = { "workspaces", "windows", "workspaceBar", "shell", "focusTarget", "marks", "details" }
+local MON_READS: { ConfigRead } = { "monitors", "frames", "details" }
+local lastMonGeo: { [string]: string } = {}
 
-local function ensureVivaldiWorker()
-    if vivaldiWorkerStarted then
+local function formatMonitorGeo(m: ConfigMonitorRow): string?
+    local f = m.frame
+    if not f or f.width <= 0 or f.height <= 0 then
+        return nil
+    end
+    local vf = m.visibleFrame or f
+    local nLeft = 0
+    local nRight = 0
+    if m.hasNotch and m.notch then
+        nLeft = math.floor(m.notch.left or 0)
+        nRight = math.floor(m.notch.right or 0)
+    end
+    local mbH = math.floor(m.menuBarHeight or 0)
+    return string.format(
+        "%d,%d,%d,%d,%d,%d,%d",
+        math.floor(f.width),
+        math.floor(f.height),
+        math.floor(vf.width),
+        math.floor(vf.height),
+        nLeft,
+        nRight,
+        mbH
+    )
+end
+
+local function sanitizeShellKey(s: string): string
+    return (string.gsub(s, "[^%w_]", "_"))
+end
+
+local function setShellVarIfChanged(key: string, value: string)
+    if lastMonGeo[key] == value then
         return
     end
-    vivaldiWorkerStarted = true
-    wm.launch({ "/bin/sh", "-c", "pgrep -x vivaldi-ui-worker >/dev/null 2>&1 || nohup /Users/andy/.local/bin/vivaldi-ui-worker >/dev/null 2>&1 </dev/null &" })
+    lastMonGeo[key] = value
+    wm.dispatch("shell", "set", key, value)
+end
+
+local function publishMonitorGeometries(monitors: { ConfigMonitorRow }?)
+    if not monitors then
+        return
+    end
+    local activeGeo: string? = nil
+    local mainGeo: string? = nil
+    for _, m in monitors do
+        local geo = formatMonitorGeo(m)
+        if geo then
+            if m.id and m.id ~= "" then
+                setShellVarIfChanged("mon_geo_" .. sanitizeShellKey(m.id), geo)
+            end
+            if m.name and m.name ~= "" then
+                setShellVarIfChanged("mon_geo_name_" .. sanitizeShellKey(m.name), geo)
+            end
+            if m.current then
+                activeGeo = geo
+            end
+            if m.main then
+                mainGeo = geo
+            end
+            if not activeGeo then
+                activeGeo = geo
+            end
+        end
+    end
+    local chosen = activeGeo or mainGeo
+    if chosen then
+        setShellVarIfChanged("mon_geo_active", chosen)
+    end
+end
+
+local function ensureVivaldiWorker()
+    local now = os.clock()
+    if (now - lastWorkerCheckAt) < 30 then
+        return
+    end
+    lastWorkerCheckAt = now
+    wm.launch({ "/Users/andy/.local/bin/vivaldi-ui-worker", "--ensure" })
 end
 
 local function hasMark(marks: { ConfigMarkRow }?, name: string): boolean
@@ -141,8 +214,17 @@ end
 -- Switch OmniWM Top Bar between "default" (normal widgets) and "blank" (solid #000000 notch bar
 -- with zero widgets, keeping OmniWM's overlappingMenuBar active so macOS native menu bar stays hidden).
 local function setTopBarBlank(shell: ConfigShellReport?, wb: ConfigWorkspaceBar?, wantBlank: boolean, forceLaunch: boolean?)
-    if wb and wb.displays and #wb.displays > 0 and not wb.displays[1].visible then
-        wm.dispatch(cmd.toggleWorkspaceBar())
+    if wb and wb.displays and #wb.displays > 0 then
+        local anyVisible = false
+        for _, d in wb.displays do
+            if d.visible then
+                anyVisible = true
+                break
+            end
+        end
+        if not anyVisible then
+            wm.dispatch(cmd.toggleWorkspaceBar())
+        end
     end
     local curProfile = shell and shell.profile or nil
     local targetProfile = if wantBlank then "blank" else "default"
@@ -259,8 +341,8 @@ local function isYaziWindow(w: ConfigWindowRow): boolean
     if w.bundleId ~= "com.mitchellh.ghostty" then
         return false
     end
-    local title = string.lower(w.title or "")
-    return string.find(title, "yazi", 1, true) ~= nil
+    local title = w.title or ""
+    return string.sub(title, 1, 5) == "Yazi:"
 end
 
 local function findExistingAppWindowForWorkspace(
@@ -338,7 +420,31 @@ wm.on("workspace.active", function(e: ConfigWorkspaceEvent)
     end
 end, { reads = WS_READS })
 
-wm.timer({ afterSeconds = 1 }, ensureVivaldiWorker)
+wm.timer({ afterSeconds = 1 }, function(ctx: ConfigContext)
+    publishMonitorGeometries(ctx.monitors)
+    ensureVivaldiWorker()
+end, { reads = MON_READS })
+
+wm.on("config.reloaded", function(e: ConfigReloadEvent)
+    lastMonGeo = {}
+    publishMonitorGeometries(e.monitors)
+end, { reads = MON_READS })
+
+wm.on("monitor.added", function(e: ConfigMonitorEdge)
+    publishMonitorGeometries(e.monitors)
+end, { reads = MON_READS })
+
+wm.on("monitor.removed", function(e: ConfigMonitorEdge)
+    publishMonitorGeometries(e.monitors)
+end, { reads = MON_READS })
+
+wm.on("monitor.layout_changed", function(e: ConfigMonitorEdge)
+    publishMonitorGeometries(e.monitors)
+end, { reads = MON_READS })
+
+wm.on("monitor.focused", function(e: ConfigMonitorEvent)
+    publishMonitorGeometries(e.monitors)
+end, { reads = MON_READS })
 
 wm.on("window.active", function(e: ConfigWindowEvent)
     ensureVivaldiWorker()
@@ -383,7 +489,26 @@ end, { reads = WS_READS })
 -- (Applies to WS 2 as well on MacBook Air so Ghostty isn't force-relaunched unnecessarily)
 wm.on("window.close", function(e: ConfigWindowEdge)
     if e.bundleId == "com.vivaldi.Vivaldi" then
-        wm.launch({ VIVALDI_FS_HOST, "--reset" })
+        local closedHadFsMark = false
+        if e.marks then
+            for _, m in e.marks do
+                if m.name == "vivaldi-fs" and m.id == e.id then
+                    closedHadFsMark = true
+                    break
+                end
+            end
+        end
+        local remainingVivaldi = 0
+        if e.windows then
+            for _, w in e.windows do
+                if w.bundleId == "com.vivaldi.Vivaldi" and w.id ~= e.id then
+                    remainingVivaldi += 1
+                end
+            end
+        end
+        if closedHadFsMark or remainingVivaldi == 0 then
+            wm.launch({ VIVALDI_FS_HOST, "--reset" })
+        end
     end
     local cur = findFocusedWorkspace(e.workspaces)
     if not cur then
@@ -421,7 +546,8 @@ local function autoLaunchForWorkspace(wsNum: string)
     end
 end
 
--- MRU previous non-empty workspace (used by Left Command tap, Tab + '-', and Tab + <current WS> back-and-forth)
+-- MRU previous non-empty workspace (shared by Left Command tap, 3-finger horizontal swipe,
+-- Right Cmd + '-', and pressing current WS again)
 local function switchPrevNonEmpty(ctx: ConfigContext)
     local cur = findFocusedWorkspace(ctx.workspaces)
     local curName = cur and cur.name or nil
@@ -439,7 +565,7 @@ end
 for i = 1, 9 do
     local wsNum = tostring(i)
 
-    -- Tab + 1..9 -> switch workspace (pressing current WS again triggers MRU back-and-forth!)
+    -- Right Cmd / Tab + 1..9 -> switch workspace (pressing current WS again triggers MRU back-and-forth)
     wm.keymap.set(MOD .. wsNum, function(ctx: ConfigContext)
         local cur = findFocusedWorkspace(ctx.workspaces)
         if cur and cur.name == wsNum then
@@ -461,7 +587,7 @@ for i = 1, 9 do
         end
     end, { reads = WS_READS, label = "Workspace " .. wsNum })
 
-    -- Tab + Shift + 1..9 -> move focused window to workspace
+    -- Right Cmd + Shift + 1..9 -> move focused window to workspace
     wm.keymap.set(MOD_SHIFT .. wsNum, cmd.moveToWorkspace(wsNum), { label = "Move to Workspace " .. wsNum })
 end
 
@@ -470,23 +596,23 @@ wm.keymap.set(MOD .. "Minus", switchPrevNonEmpty, { reads = WS_READS, label = "P
 --------------------------------------------------------------------------------
 -- 4. Focus, Move, Layout, Fullscreen, Overview, Quake & Scratchpad
 --------------------------------------------------------------------------------
--- Focus (outside Ghostty/MacVim; Ghostty/MacVim send Left Option+hjkl to Vim/tmux first)
+-- Focus (Right Cmd / Tab + h/j/k/l; Ghostty/MacVim send Left Option+hjkl to Vim/tmux first)
 wm.keymap.set(MOD .. "H", cmd.focus("left"), { label = "Focus Left" })
 wm.keymap.set(MOD .. "J", cmd.focus("down"), { label = "Focus Down" })
 wm.keymap.set(MOD .. "K", cmd.focus("up"), { label = "Focus Up" })
 wm.keymap.set(MOD .. "L", cmd.focus("right"), { label = "Focus Right" })
 
--- Move window/column
+-- Move window/column (Right Cmd + Shift + h/j/k/l)
 wm.keymap.set(MOD_SHIFT .. "H", cmd.move("left"), { label = "Move Left" })
 wm.keymap.set(MOD_SHIFT .. "J", cmd.move("down"), { label = "Move Down" })
 wm.keymap.set(MOD_SHIFT .. "K", cmd.move("up"), { label = "Move Up" })
 wm.keymap.set(MOD_SHIFT .. "L", cmd.move("right"), { label = "Move Right" })
 
--- Cycle windows within active workspace (Tab + d / Tab + Shift + d)
+-- Cycle windows within active workspace (Right Cmd + d / Shift + d)
 wm.keymap.set(MOD .. "D", cmd.focus("right"), { label = "Cycle Window Next" })
 wm.keymap.set(MOD_SHIFT .. "D", cmd.focus("left"), { label = "Cycle Window Prev" })
 
--- Column Tabbed Stack (Tab + s), Dwindle Toggle Split / Niri 100%↔50% (Tab + a), Instant 100% (Tab + =)
+-- Column Tabbed Stack (Right Cmd + s), Dwindle Toggle Split / Niri 100%↔50% (Right Cmd + a), Instant 100% (Right Cmd + =)
 wm.keymap.set(MOD .. "S", cmd.toggleColumnTabbed(), { label = "Toggle Column Tabbed" })
 wm.keymap.set(MOD .. "A", function(ctx: ConfigContext)
     local cur = findFocusedWorkspace(ctx.workspaces)
@@ -498,7 +624,7 @@ wm.keymap.set(MOD .. "A", function(ctx: ConfigContext)
 end, { reads = { "workspaces", "details" }, label = "Toggle Split (Dwindle) / Cycle Width (Niri)" })
 wm.keymap.set(MOD .. "Equal", cmd.toggleContainerFullPrimarySpan(), { label = "Toggle Full Width" })
 
--- Width Resize (Tab + Ctrl + h / l mapped via LeftBracket / RightBracket for clean repeat)
+-- Width Resize (Right Cmd + Ctrl + h / l mapped via LeftBracket / RightBracket for clean repeat)
 wm.keymap.set(MOD .. "LeftBracket", cmd.resize("horizontal", "shrink"), { repeatWhileHeld = true, label = "Shrink Width" })
 wm.keymap.set(MOD .. "RightBracket", cmd.resize("horizontal", "grow"), { repeatWhileHeld = true, label = "Grow Width" })
 
@@ -509,19 +635,19 @@ wm.keymap.set(MOD_SHIFT .. "Space", cmd.toggleFocusedWindowFloating(), { label =
 wm.keymap.set(MOD .. "Space", cmd.toggleFloatingFocus(), { label = "Toggle Floating Focus" })
 wm.keymap.set(MOD .. "Grave", cmd.closeFocusedWindow(), { label = "Close Focused Window" })
 
--- New Ghostty Terminal (Tab + Return)
+-- New Ghostty Terminal (Right Cmd + Return)
 wm.keymap.set(MOD .. "Return", wm.act.launch({ "/usr/bin/open", "-na", "Ghostty" }), { label = "New Ghostty Terminal" })
 
--- Overview (Tab + o), Quake Terminal (Tab + n), Scratchpad Slot 1 (Tab + / & Tab + Shift + /)
+-- Overview (Right Cmd + o), Quake Terminal (Right Cmd + n), Scratchpad Slot 1 (Right Cmd + / & Shift + /)
 wm.keymap.set(MOD .. "O", cmd.toggleOverview(), { label = "Toggle Overview" })
 wm.keymap.set(MOD .. "N", cmd.toggleQuakeTerminal(), { label = "Toggle Quake Terminal" })
 wm.keymap.set(MOD .. "Slash", cmd.scratchpad("toggle", 1), { label = "Toggle Scratchpad 1" })
 wm.keymap.set(MOD_SHIFT .. "Slash", cmd.scratchpad("assign", 1), { label = "Assign to Scratchpad 1" })
 
 -- Native macOS Menu Bar access:
---   Tab + m       -> fuzzy-search current app's macOS menus (Command Palette menu mode)
---   Tab + Shift+m -> popup current app's macOS menu bar at cursor (Menu Anywhere)
---   Tab + b       -> toggle OmniWM Top Bar (hiding OmniWM bar immediately exposes macOS native menu bar)
+--   Right Cmd + m         -> fuzzy-search current app's macOS menus (Command Palette menu mode)
+--   Right Cmd + Shift + m -> popup current app's macOS menu bar at cursor (Menu Anywhere)
+--   Right Cmd + b         -> toggle OmniWM Top Bar (hiding OmniWM bar exposes macOS native menu bar)
 wm.keymap.set(MOD .. "M", cmd.openCommandPalette("menu"), { label = "Search App Menus" })
 wm.keymap.set(MOD_SHIFT .. "M", cmd.openMenuAnywhere(), { label = "Open Menu Anywhere" })
 wm.keymap.set(MOD .. "B", function(ctx: ConfigContext)
@@ -533,7 +659,7 @@ end, { reads = WS_READS, label = "Toggle OmniWM Top Bar / Reveal macOS Menu Bar"
 -- Exported Flex commands for OmniShell widgets (work reliably even with Always Hide native menu bar)
 wm.command("clear-all-notifications", function()
     wm.launch({ VIVALDI_FS_HOST, "--clear-notifications" })
-end)
+end, { fromWidgets = true })
 wm.command("open-native-notifications", function()
     wm.launch({ VIVALDI_FS_HOST, "--toggle-notifications" })
-end)
+end, { fromWidgets = true })

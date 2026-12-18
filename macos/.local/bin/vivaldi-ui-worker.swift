@@ -3,23 +3,32 @@ import ApplicationServices
 import Darwin
 import Foundation
 
-// Ultra-low-latency Vivaldi UI worker spawned by OmniWM.app (inherits OmniWM's Accessibility TCC grant).
-// Uses direct native AXUIElementPerformAction (kAXPressAction) on cached Vivaldi View > Hide/Show UI (~2-5ms)
-// in parallel with omniwmctl IPC (~6ms). Blocks in kernel accept() at 0.0% idle CPU, ~3 MB RAM, 0 GPU.
+// Ultra-low-latency Accessibility helper worker spawned by OmniWM.app (inherits OmniWM's AX TCC grant).
+// Responsibilities:
+//   1. Vivaldi View > Hide/Show UI + OmniWM blank/default bar toggle (YouTube windowed fullscreen)
+//   2. Global Right Cmd + f native macOS Fullscreen Space toggle (direct AXFullScreen write)
+//   3. Notification Center Clear All / Native toggle (works with Always Hide native menu bar)
+//   4. Trackpad 3-finger horizontal swipe -> Ctrl+Opt+Cmd+Minus (identical non-empty MRU path to Left Cmd tap)
+// Blocks in kernel accept() at 0.0% idle CPU, ~4 MB RAM, 0 GPU.
 
 let sockPath = "/tmp/vivaldi_ui.sock"
 let pidPath = "/tmp/vivaldi_ui.pid"
+let ensureMode = CommandLine.arguments.contains("--ensure")
 
-// Replace any previous instance cleanly
+// Handle singleton: in --ensure mode, exit immediately if an existing worker is already alive & listening.
 if let oldStr = try? String(contentsOfFile: pidPath, encoding: .utf8),
    let oldPid = Int32(oldStr.trimmingCharacters(in: .whitespacesAndNewlines)),
    oldPid > 1 && oldPid != getpid() {
+    if ensureMode && kill(oldPid, 0) == 0 && access(sockPath, F_OK) == 0 {
+        exit(0)
+    }
     kill(oldPid, SIGTERM)
     usleep(50_000)
 }
 try? "\(getpid())".write(toFile: pidPath, atomically: true, encoding: .utf8)
 
 let bgQueue = DispatchQueue.global(qos: .userInteractive)
+let notifQueue = DispatchQueue(label: "com.andy.vivaldi-ui-worker.notifications")
 
 func runOmni(_ args: [String]) {
     let p = Process()
@@ -118,6 +127,32 @@ final class VivaldiAXController {
         return nil
     }
 
+    func queryToggleMenuTitle() -> String? {
+        guard let item = findToggleMenuItem() else { return nil }
+        var titleRef: CFTypeRef?
+        if AXUIElementCopyAttributeValue(item, kAXTitleAttribute as CFString, &titleRef) == .success,
+           let t = titleRef as? String {
+            return t
+        }
+        invalidateCache()
+        guard let fresh = findToggleMenuItem() else { return nil }
+        if AXUIElementCopyAttributeValue(fresh, kAXTitleAttribute as CFString, &titleRef) == .success,
+           let t = titleRef as? String {
+            return t
+        }
+        return nil
+    }
+
+    // Authoritative UI-hidden state from Vivaldi's live View menu ("Show UI" == currently hidden).
+    func isUIHidden() -> Bool {
+        if let title = queryToggleMenuTitle() {
+            let hidden = (title == "Show UI")
+            uiHidden = hidden
+            return hidden
+        }
+        return uiHidden
+    }
+
     func pressToggleUI() -> Bool {
         if let item = findToggleMenuItem() {
             if AXUIElementPerformAction(item, kAXPressAction as CFString) == .success {
@@ -132,17 +167,11 @@ final class VivaldiAXController {
         return false
     }
 
-    func enter(sendKey: Bool) {
+    func enter() {
         if isVivaldiNativeFullscreen() {
             return
         }
-        if uiHidden {
-            return
-        }
-        uiHidden = true
-        if sendKey {
-            postVirtualKey(79) // F18 -> content.js enter
-        }
+        let alreadyHidden = isUIHidden()
         let group = DispatchGroup()
         group.enter()
         bgQueue.async {
@@ -154,11 +183,11 @@ final class VivaldiAXController {
             runOmni(["window", "mark", "set", "vivaldi-fs"])
             group.leave()
         }
-        let ok = pressToggleUI()
-        group.wait()
-        if !ok {
-            uiHidden = false
+        if !alreadyHidden {
+            let ok = pressToggleUI()
+            uiHidden = ok
         }
+        group.wait()
     }
 
     func exit(sendKey: Bool) {
@@ -167,8 +196,7 @@ final class VivaldiAXController {
             runOmni(["window", "mark", "remove", "vivaldi-fs"])
             return
         }
-        let wasHidden = uiHidden
-        uiHidden = false
+        let currentlyHidden = isUIHidden()
         if sendKey {
             postVirtualKey(80) // F19 -> content.js exit
         }
@@ -183,8 +211,11 @@ final class VivaldiAXController {
             runOmni(["window", "mark", "remove", "vivaldi-fs"])
             group.leave()
         }
-        if wasHidden {
-            _ = pressToggleUI()
+        if currentlyHidden {
+            let ok = pressToggleUI()
+            uiHidden = !ok
+        } else {
+            uiHidden = false
         }
         group.wait()
     }
@@ -192,7 +223,7 @@ final class VivaldiAXController {
     func toNativeFullscreen() {
         guard let front = NSWorkspace.shared.frontmostApplication else { return }
         let isVivaldi = (front.bundleIdentifier == "com.vivaldi.Vivaldi")
-        if isVivaldi && uiHidden {
+        if isVivaldi && isUIHidden() {
             exit(sendKey: true)
             usleep(80_000)
         }
@@ -234,6 +265,19 @@ final class VivaldiAXController {
            let up = CGEvent(keyboardEventSource: src, virtualKey: 45, keyDown: false) {
             down.flags = .maskSecondaryFn
             up.flags = .maskSecondaryFn
+            down.post(tap: .cghidEventTap)
+            up.post(tap: .cghidEventTap)
+        }
+    }
+
+    func triggerPrevNonEmptyWorkspace() {
+        // Emit Ctrl+Opt+Cmd+Minus (virtualKey 27), identical to Left Cmd tap -> init.luau switchPrevNonEmpty()
+        let src = CGEventSource(stateID: .hidSystemState)
+        if let down = CGEvent(keyboardEventSource: src, virtualKey: 27, keyDown: true),
+           let up = CGEvent(keyboardEventSource: src, virtualKey: 27, keyDown: false) {
+            let flags: CGEventFlags = [.maskControl, .maskAlternate, .maskCommand]
+            down.flags = flags
+            up.flags = flags
             down.post(tap: .cghidEventTap)
             up.post(tap: .cghidEventTap)
         }
@@ -359,14 +403,21 @@ chmod(sockPath, 0o600)
 guard listen(serverFd, 16) == 0 else { exit(1) }
 
 signal(SIGPIPE, SIG_IGN)
-signal(SIGTERM) { _ in
+signal(SIGTERM, SIG_IGN)
+signal(SIGINT, SIG_IGN)
+let sigQueue = DispatchQueue(label: "com.andy.vivaldi-ui-worker.signals")
+let termSrc = DispatchSource.makeSignalSource(signal: SIGTERM, queue: sigQueue)
+termSrc.setEventHandler {
     unlink(sockPath)
     _exit(0)
 }
-signal(SIGINT) { _ in
+termSrc.resume()
+let intSrc = DispatchSource.makeSignalSource(signal: SIGINT, queue: sigQueue)
+intSrc.setEventHandler {
     unlink(sockPath)
     _exit(0)
 }
+intSrc.resume()
 
 while true {
     let clientFd = accept(serverFd, nil, nil)
@@ -381,13 +432,9 @@ while true {
         let cmd = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         switch cmd {
         case "enter":
-            controller.enter(sendKey: false)
+            controller.enter()
         case "exit":
             controller.exit(sendKey: false)
-        case "enter-key":
-            controller.enter(sendKey: true)
-        case "exit-key":
-            controller.exit(sendKey: true)
         case "reset":
             controller.reset()
         case "invalidate":
@@ -396,10 +443,14 @@ while true {
             controller.toNativeFullscreen()
         case "toggle-notifications":
             controller.toggleNotifications()
+        case "prev-ws":
+            controller.triggerPrevNonEmptyWorkspace()
         case "clear-notifications":
-            controller.clearAllNotifications()
+            notifQueue.async {
+                controller.clearAllNotifications()
+            }
         case "status":
-            reply = "trusted=\(AXIsProcessTrusted()) hidden=\(controller.uiHidden) nativeFs=\(controller.isVivaldiNativeFullscreen()) pid=\(getpid())\n"
+            reply = "trusted=\(AXIsProcessTrusted()) hidden=\(controller.isUIHidden()) nativeFs=\(controller.isVivaldiNativeFullscreen()) pid=\(getpid())\n"
         default:
             reply = "unknown\n"
         }

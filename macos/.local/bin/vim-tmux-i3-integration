@@ -1,7 +1,7 @@
 #!/bin/bash -ue
 # Tmux / Vim / OmniWM seamless focus, move, and resize integration for macOS
 # Filename kept as vim-tmux-i3-integration for direct compatibility with ~/.vim/plug/vim-i3-integration & ~/.tmux.conf
-# When OmniWM is not running (Default workflow), safely falls back to pure tmux pane switching.
+# When OmniWM is not running, safely falls back to pure tmux pane switching.
 
 OMNI_SOCK="${OMNIWM_SOCKET:-$HOME/Library/Application Support/com.barut.OmniWM/ipc.sock}"
 OMNI_CTL="/opt/homebrew/bin/omniwmctl"

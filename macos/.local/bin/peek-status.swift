@@ -43,9 +43,10 @@ func showHUD() {
     let textW = ceil(textSize.width) + 6
     let textH = ceil(textSize.height)
     let panelW = textW + 10
-    let panelH = max(textH + 6, 25)
+    let barH = max(screen.frame.maxY - screen.visibleFrame.maxY, 29)
+    let panelH = min(max(textH + 6, 25), barH)
     let x = screen.frame.maxX - panelW - 6
-    let y = screen.frame.maxY - panelH - 2
+    let y = screen.frame.maxY - panelH - floor((barH - panelH) / 2)
 
     let panel = NSPanel(
         contentRect: NSRect(x: x, y: y, width: panelW, height: panelH),

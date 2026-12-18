@@ -12,6 +12,10 @@ func sendToWorker(_ cmd: String) -> String? {
     guard fd >= 0 else { return nil }
     defer { close(fd) }
 
+    var tv = timeval(tv_sec: 2, tv_usec: 0)
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
+    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
+
     var addr = sockaddr_un()
     addr.sun_family = sa_family_t(AF_UNIX)
     let bytes = Array(sockPath.utf8CString)
@@ -71,13 +75,12 @@ if let first = args.first, first.hasPrefix("--") {
     switch first {
     case "--enter":          sendToWorker("enter")
     case "--exit":           sendToWorker("exit")
-    case "--enter-with-key": sendToWorker("enter-key")
-    case "--exit-with-key":  sendToWorker("exit-key")
     case "--reset":          sendToWorker("reset")
     case "--invalidate":     sendToWorker("invalidate")
     case "--to-native-fs":   sendToWorker("to-native-fs")
     case "--clear-notifications": sendToWorker("clear-notifications")
     case "--toggle-notifications": sendToWorker("toggle-notifications")
+    case "--prev-ws":        sendToWorker("prev-ws")
     case "--status":
         if let s = sendToWorker("status") { fputs(s, stdout) }
     default: break

@@ -1,99 +1,133 @@
 # macOS OmniWM Setup — Fragility & Maintenance Notes
 
-紀錄這套 macOS + OmniWM 工作流中**較脆弱／workaround 性質**的元件、成因、壞掉時的症狀、快速排查指令，以及日後想精簡或替換時的退路。
+紀錄這套正式版 macOS + OmniWM 工作流中**較脆弱／跨層耦合／升級高風險**的元件、成因、壞掉時的症狀、升級檢查清單與快速修復指令。
+整套環境可由單一指令 `~/code/dotfiles/macos/provision.sh`（或 `--skip-brew`）重新部署與修復。
 
 ---
 
-## 1. 高脆弱度（5 層膠水）：Vivaldi YouTube 一鍵 `f` 沉浸全螢幕
+## 1. 高脆弱度
 
-### 為什麼會這麼複雜
-四個平台限制疊加造成：
-1. **Chromium / Vivaldi on macOS 沒有非原生全螢幕開關**（不像 Firefox 的 `full-screen-api.macos-native-full-screen = false`），只要網頁呼叫 `requestFullscreen()` 就一定會開新 macOS Fullscreen Space。
-2. **瀏覽器擴充在沙盒內**，無法直接隱藏 Vivaldi UI 或控制 OmniWM Top Bar，必須靠 Chrome Native Messaging 出沙盒。
-3. **Vivaldi 本身沒有 macOS Accessibility 權限**，其子行程 `vivaldi-fs-host` 呼叫 System Events / AXAPI 會報 `-1719` (`not allowed assistive access`)，必須由已有權限的 `OmniWM.app` 另外啟動 `vivaldi-ui-worker` 繼承權限。
-4. **Vivaldi 在 `Hide UI` 模式下不會發送 `AXTitleChanged`**，無法單靠 OmniWM `window.title` 偵測退出全螢幕；且 OmniWM `toggleWorkspaceBar()` 會把 macOS 原生 Menu Bar 放出來，所以 Top Bar 必須改切純黑 `blank` shell profile。
+### 1.1 共用 AX Helper（`vivaldi-ui-worker` / `vivaldi-fs-host`）與 Vivaldi 5 層沉浸全螢幕
 
-### 完整呼叫鏈與檔案位置
-```
-YouTube 按 f / Esc (或 Right Cmd + f)
-  └─ content.js (MAIN world: 攔截 requestFullscreen + 視窗內 100vw×100vh + 清空 document.title="\u200B")
+> [!IMPORTANT]
+> **`vivaldi-ui-worker` 不只負責 Vivaldi！** 因為它由 `OmniWM.app` 直接啟動（`--ensure` 單例模式，無 `/bin/sh` 殘留）並繼承 macOS Accessibility 權限，目前同時承載 **4 項功能**：
+> 1. **Vivaldi YouTube 沉浸全螢幕**：點擊 `View > Hide/Show UI` 並切換 `blank`/`default` Top Bar 與 `vivaldi-fs` mark。
+> 2. **全域所有 App 的 `Right Cmd + f` 原生全螢幕**：直接寫入目標視窗的 `AXFullScreen` 屬性（在原生 Fullscreen Space 內外皆可可靠切換）。
+> 3. **Dashboard 通知中心 `Clear All` 與 `Native` 按鈕**：因原生 Menu Bar 設為 Always Hide，OmniWM 內建點擊時鐘開啟通知中心的方式不可用，改由 worker 送出 `Fn+N` 與 AX 遍歷清除（於背景佇列執行，不阻塞 socket）。
+> 4. **三指左右滑非空 MRU 切換（`prev-ws`）**：由 `trackpad-mru-swipe` 直連 `/tmp/vivaldi_ui.sock` 觸發，送出與 `Left Cmd` 單擊完全相同的 `Ctrl+Opt+Cmd+Minus`（直達 `init.luau` `switchPrevNonEmpty()`）。
+>
+> **若未來想移除 Vivaldi 膠水，只需移除 Vivaldi 擴充套件即可，切勿刪除 `vivaldi-ui-worker` / `vivaldi-fs-host`**，否則會連帶搞壞所有 App 的 `Right Cmd + f`、通知中心按鈕與三指非空 MRU 切換。
+
+#### 完整呼叫鏈與檔案位置
+```text
+YouTube 按 f / Esc
+  └─ content.js (MAIN world: 攔截 requestFullscreen + 100vw×100vh + 清空 title；F19 供切原生全螢幕時清理)
        └─ bridge.js (ISOLATED world: postMessage -> chrome.runtime.sendMessage)
             └─ background.js (MV3 SW: connectNative 長連線)
-                 └─ ~/.local/bin/vivaldi-fs-host (~2 MB, 轉發至 /tmp/vivaldi_ui.sock)
-                      └─ ~/.local/bin/vivaldi-ui-worker (由 OmniWM 啟動，繼承 Accessibility, ~3 MB)
-                           ├─ AXUIElementPerformAction(kAXPressAction) 點擊 Vivaldi View > Hide/Show UI
-                           ├─ omniwmctl shell profile blank / default
-                           └─ omniwmctl window mark set / remove vivaldi-fs
+                 └─ ~/.local/bin/vivaldi-fs-host (~2 MB, 2s socket timeout, 轉發至 /tmp/vivaldi_ui.sock)
+                      └─ ~/.local/bin/vivaldi-ui-worker (由 OmniWM exec 啟動, 繼承 Accessibility, ~4 MB)
+                           ├─ Vivaldi View > Hide/Show UI + shell profile blank/default + vivaldi-fs mark
+                           ├─ 全域 Right Cmd + f (AXFullScreen toggle)
+                           └─ Notification Center Clear All / Native (背景佇列非阻塞)
 ```
 
 相關檔案：
-- 擴充原始碼：`~/code/dotfiles/macos/.config/vivaldi-windowed-fs/`（捷徑 `~/.config/vivaldi-windowed-fs`）
-- Native Messaging 註冊檔：`~/Library/Application Support/Vivaldi/NativeMessagingHosts/com.andy.vivaldi_fs.json`
-- Host 轉發器：`~/code/dotfiles/macos/.local/bin/vivaldi-fs-host.swift` → `~/.local/bin/vivaldi-fs-host`
-- AX Worker：`~/code/dotfiles/macos/.local/bin/vivaldi-ui-worker.swift` → `~/.local/bin/vivaldi-ui-worker`
-- OmniWM 連動：`~/code/dotfiles/macos/.config/omniwm/init.luau`
+- 擴充原始碼：`~/code/dotfiles/macos/.config/vivaldi-windowed-fs/`（symlink → `~/.config/vivaldi-windowed-fs`）
+- Native Messaging 註冊檔（在 `private-dotfiles`）：`~/Library/Application Support/Vivaldi/NativeMessagingHosts/com.andy.vivaldi_fs.json`
+- Host / Worker 原始碼：`~/code/dotfiles/macos/.local/bin/vivaldi-fs-host.swift`、`vivaldi-ui-worker.swift`
+- OmniWM 連動：`~/code/dotfiles/macos/.config/omniwm/init.luau`（透過 `exec` 啟動不殘留 `/bin/sh`，且每 30 秒內若 worker 消失會自動自癒重啟）
 
-### 已知脆弱點與壞掉時的修法
+#### 已知脆弱點與修法
 
 | 脆弱點 | 觸發條件 | 壞掉症狀 | 修法 |
 |---|---|---|---|
-| **Unpacked Extension ID 寫死** | 換電腦、換 Vivaldi Profile、或從不同路徑重新載入未封裝擴充 | 按 `f` 只變視窗內滿版，Top Bar 與 Vivaldi Tab Bar 完全不動 | 到 `vivaldi://extensions` 抄下新 ID，更新 `~/Library/Application Support/Vivaldi/NativeMessagingHosts/com.andy.vivaldi_fs.json` 的 `allowed_origins`（目前為 `himangmbokhccheaofinilbmnholbghn`） |
-| **Vivaldi 選單語系／文字變更** | Vivaldi 介面切成中文，或改版改名 `View` / `Hide UI` / `Show UI` | 按 `f` 後 Top Bar 變黑但 Vivaldi Tab Bar 沒藏 | 更新 `vivaldi-ui-worker.swift` 裡的 `"View"` / `"Hide UI"` / `"Show UI"` 字串並重編譯 |
-| **YouTube DOM 改版** | YouTube 更改 `ytd-watch-flexy` / `#movie_player` / `video.html5-main-video` 結構 | 全螢幕拉伸異常、側欄或 header 漏出、或 `Right Cmd + f` 找不到影片 | 更新 `content.js` 的 `resolveVisualTarget()`、`findBestVideoTarget()` 與 CSS |
-| **擴充重載後舊分頁失效** | 在 `vivaldi://extensions` 按 Reload 後未重整已開的分頁 | 舊分頁 `bridge.js` 丟出 `Extension context invalidated`，按 `f` 不連動 UI | 對該分頁按一次 `Cmd + R` |
-| **Vivaldi Session 全螢幕污染** | 曾以 macOS 原生全螢幕退出 Vivaldi，導致 `Sessions/Session_*` 的 `cmd=25` `bplist` 永久卡住 `NSIsFullScreen: True` | 每次冷開 Vivaldi（`Tab+1`）都被 macOS 丟進新 Fullscreen Space | 關閉 Vivaldi，清除 `~/Library/Application Support/Vivaldi/Default/Sessions/Session_*` 內的 `cmd=25` 並把 `cmd=14` `state=5` 改回 `1`（先前備份在 `Sessions/backup_pre_fs_fix/`） |
-| **Worker 未由 OmniWM 啟動** | 手動從沒有 Accessibility 權限的行程啟動 `vivaldi-ui-worker` | `vivaldi-fs-host --status` 顯示 `trusted=false`，無法點 Vivaldi 選單 | `pkill -x vivaldi-ui-worker` 後重啟 OmniWM（或切一次視窗讓 `init.luau` 重新啟動） |
-
-### 日後想簡化／脫離這套 Workaround 的退路
-- **折衷簡化（兩鍵操作，砍掉所有 IPC/Worker）**：刪除 `vivaldi-ui-worker`、`vivaldi-fs-host` 與 Native Messaging，只保留極簡 `content.js`（或裝 Chrome Web Store 的 `Windowed` 設為 `In-window`）；看片按 `f` 進視窗內滿版，需要無邊框時補按 `Right Cmd + f`。
-- **徹底根治（零膠水）**：改用 **Firefox / Zen Browser**（`about:config` → `full-screen-api.macos-native-full-screen = false`），原生滿版不開新 Space。
+| **Unpacked Extension ID 寫死** | 換機、換 Vivaldi Profile、或從不同路徑重新載入未封裝擴充 | 按 `f` 只變視窗內滿版，Top Bar 與 Vivaldi Tab Bar 不動 | 到 `vivaldi://extensions` 抄下新 ID，更新 `com.andy.vivaldi_fs.json` 的 `allowed_origins` |
+| **Vivaldi 選單語系／文字變更** | Vivaldi 介面切成中文，或改版改名 `View` / `Hide UI` / `Show UI` | 按 `f` 後 Top Bar 變黑但 Vivaldi Tab Bar 沒藏 | 更新 `vivaldi-ui-worker.swift` 字串並執行 `./macos/provision.sh --skip-brew` 重編 |
+| **YouTube DOM 改版** | YouTube 更改 `ytd-watch-flexy` / `#movie_player` / `video.html5-main-video` 結構 | 全螢幕拉伸異常或 header 漏出 | 更新 `content.js` 的 `resolveVisualTarget()` 與 CSS |
+| **擴充重載後舊分頁失效** | 在 `vivaldi://extensions` 按 Reload 後未重整已開分頁 | 舊分頁丟 `Extension context invalidated` | 對該分頁按一次 `Cmd + R` |
+| **Vivaldi Session 全螢幕污染** | 以 macOS 原生全螢幕退出 Vivaldi，導致 `Sessions/Session_*` 卡住 `NSIsFullScreen: True` | 冷開 Vivaldi 直接跳進獨立 Fullscreen Space | 關閉 Vivaldi，清除 `Default/Sessions/Session_*` 內的 `cmd=25` 並把 `cmd=14` `state=5` 改回 `1` |
+| **Worker 未由 OmniWM 啟動** | 手動從無 Accessibility 權限的終端啟動 `vivaldi-ui-worker` | `vivaldi-fs-host --status` 顯示 `trusted=false` | `pkill -x vivaldi-ui-worker` 後等 30 秒切窗自癒或執行 `omniwm-mode restart` |
 
 ---
 
-## 2. 中脆弱度（私有 API 或跨元件假設）
+### 1.2 6 個 Forked OmniShell Widgets（`brew upgrade omniwm` 高升級風險）
 
-- **`trackpad-mru-swipe`（三指左右滑 MRU 切換）**
+目前覆寫了 6 個內建 OmniShell widget，全部直接 `require("../lib/...")` 呼叫 OmniWM 內部未承諾向後相容的 UI library：
+- `control-center`（~930 行：三欄 Dashboard、跨解析度動態計算）
+- `workspaces`（528 行：上標視窗數量與精簡極簡條）
+- `active-window`（動態瀏海寬度計算、`idx/total` 視窗序號）
+- `clock`、`volume`、`battery-details`（極簡純數字文字樣式）
+
+#### 風險成因
+- OmniWM 目前處於 `0.9.x` 快速迭代期，`ShellDefault/lib/*.luau`（如 `look`、`audio`、`media`、`calendar`、`weather`、`wifi`、`bluetooth`、`battery`、`notification-style`）的函式簽章或 `ctx.data` 欄位隨時可能改動。
+- `~/.config/omniwm/shell/default/lib` 是一次性從 `OmniWM.app` 複製出來的副本，升級 OmniWM 後若未同步更新或 widget 與新版簽章不合，會造成部分 widget 載入失敗（`state: "failed"`）。
+
+#### `brew upgrade omniwm` 升級後檢查清單
+```bash
+# 1. 重啟 OmniWM 並檢查是否有任何 widget 報錯
+omniwm-mode restart
+omniwmctl query shell-widgets | jq '{problems: .result.payload.problems, bad: [.result.payload.widgets[] | select(.state != "loaded")]}'
+
+# 2. 測試 blank profile 切換與三指 MRU (prev-ws) 是否正常
+omniwmctl shell profile blank && ~/.local/bin/vivaldi-fs-host --prev-ws
+omniwmctl shell profile default
+
+# 3. 若有 widget failed，比對新版 OmniWM 內建原碼：
+#    /Applications/OmniWM.app/Contents/Resources/OmniWM_OmniWM.bundle/Contents/Resources/ShellDefault/
+```
+
+---
+
+## 2. 中脆弱度（私有 API、跨元件假設與系統狀態）
+
+- **`trackpad-mru-swipe`（三指左右滑 MRU ＋ 三指下滑 Dashboard）**
   - 檔案：`~/code/dotfiles/macos/.local/bin/trackpad-mru-swipe.swift` → `~/.local/bin/trackpad-mru-swipe`
-  - 風險：使用 Apple 私有框架 `MultitouchSupport.framework`（與 OmniWM 本體相同）並硬編碼 96-byte `MTTouch` struct 佈局。未來 macOS 大改版若改動 `MTTouch` 結構可能失效或崩潰。
-  - 影響：僅影響三指左右滑，不影響鍵盤與三指上下 Overview；`omniwm-trial off` 會一併關閉。
+  - 風險 1：使用 Apple 私有框架 `MultitouchSupport.framework` 並硬編碼 96-byte `MTTouch` struct 佈局，未來 macOS 大改版若更動 ABI 可能失效或崩潰。
+  - 風險 2：三指左右滑透過 `/tmp/vivaldi_ui.sock`（`prev-ws`）請 `vivaldi-ui-worker` 送出與 `Left Cmd` 單擊完全相同的 `Ctrl+Opt+Cmd+Minus`（直達 `init.luau` `switchPrevNonEmpty()`）；若 worker 暫時未啟動會自動 fallback 到 `omniwmctl command switch-workspace back-and-forth`。
 - **OmniWM `shell/blank` 純黑覆蓋列**
   - 檔案：`~/code/dotfiles/macos/.config/omniwm/shell/blank/shell.luau`
-  - 風險：依賴 OmniWM `overlappingMenuBar` 持續把 macOS 原生 Menu Bar 壓到 `Y = -29`。若 OmniWM 未來改版新增「隱藏 bar 時維持隱藏原生 Menu Bar」選項，即可刪除此 profile。
-- **`peek-status`（Right Option 輕按顯示日期/時間/電量）**
+  - 風險：依賴 `overlappingMenuBar` 持續把原生 Menu Bar 壓出畫面，並刻意在 `trailing` 掛載 `0x0` 隱形 `control-center`（需確保 `~/.config/omniwm/shell/blank/lib` 與 `widgets/control-center` symlink 存在，由 `provision.sh` 維護）讓全螢幕模式仍可用三指手勢。
+- **`init.luau` 螢幕幾何廣播（`mon_geo_*`）**
+  - 檔案：`init.luau` → `control-center`、`active-window`
+  - 風險：OmniWM `shell set` 僅接受 `[A-Za-z0-9_]` 鍵名（已做 `sanitizeShellKey` 正規化）；若 OmniWM 未來移除 `shell set` 或更改 `ConfigMonitorRow` 欄位名，widget 會安全退回預設寬度 `1280×832`（`440pt` 標題上限）。
+- **`peek-status`（Right Option 輕按顯示日期／時間／電量）**
   - 檔案：`~/code/dotfiles/macos/.local/bin/peek-status.swift` → `~/.local/bin/peek-status`
-  - 風險：假設視窗層級 `102` 高於 OmniWM Top Bar 的 `101`（`popUpMenu`）。若未來 OmniWM 調高 Top Bar layer，調高 `peek-status.swift` 的 `panel.level` 重編即可。
-- **Lightroom Classic 深色標題列 & Vivaldi 純黑主題**
-  - Lightroom Classic：`defaults write com.adobe.LightroomClassicCC7 NSRequiresAquaSystemAppearance -bool NO`（Adobe 大改版若換 bundle ID 需重設）。
-  - Vivaldi：直接改寫 `~/Library/Application Support/Vivaldi/Default/Preferences` 內 `Dark-user-copy` 主題色碼為 `#000000`（備份：`Preferences.bak.pre-black`）。
+  - 風險：假設視窗層級 `102` 高於 OmniWM Top Bar 的 `101`（`popUpMenu`）。若未來 OmniWM 調高 Top Bar layer，調高 `panel.level` 重編即可。
+- **macOS 權限與未全自動化的系統／App 狀態**
+  - **macOS TCC 權限**（無法由腳本寫入，換機須手動勾選一次）：`OmniWM.app` 與 `Karabiner-Elements` 的 **Accessibility**，以及 `OmniWM.app` 的 **Full Disk Access**（讀取通知資料庫）。
+  - **Vivaldi 純黑主題**：直接改寫 `~/Library/Application Support/Vivaldi/Default/Preferences` 內 `Dark-user-copy` 主題色碼為 `#000000`（不在 `provision.sh` 自動覆寫範圍內）。
+  - **Lightroom Classic 深色標題列**：`defaults write com.adobe.LightroomClassicCC7 NSRequiresAquaSystemAppearance -bool NO`（已納入 `provision.sh`；Adobe 大改版若換 bundle ID 需更新）。
 
 ---
 
-## 3. 低脆弱度（標準公開 API／官方設定）
+## 3. 低脆弱度（標準公開 API／穩定設定）
 
-- `desktop-blackout`（公開 `NSWindow` at `desktopWindow + 1`，保留鎖屏原始 Aerial 桌布、桌面純黑）
-- `mpv`（`layout = "float"` + `border=no` + `fs=no` + `geometry=100%x100%+0+0` + `f` 切 `blank`/`default`）
-- `Yazi` 精簡路徑標題（`~/.config/yazi/init.lua` DDS `ind-app-title`）
-- `Karabiner-Elements` 雙層（`"OmniWM Trial"` 獨立於 `"Default profile"`，透過 `omniwm-trial off` 100% 可逆還原）
+- **`desktop-blackout`**：公開 `NSWindow`（`desktopWindow + 1`），自動監聽 `didChangeScreenParametersNotification`，支援多螢幕與任意解析度。
+- **`mpv`**：`layout = "float"` + `border=no` + `fs=no` + `geometry=100%x100%+0+0` + `f`/右鍵/雙擊切換 `blank`/`default` Top Bar；預設採用 Apple Silicon 低功耗縮放（`spline36`/`bilinear`/`deband=no`），需要高畫質去色帶時按 `D` 切換或用 `mpv --profile=hq`。
+- **`Yazi`**：`~/.config/yazi/init.lua` 標準 DDS 標題設定與官方外掛。
+- **`Karabiner-Elements`**：已定案的永久鍵位層（`Right Cmd` 完整層、`Tab` 左手 `1..9` & `h/j/k/l`、`Left Cmd` 單擊 MRU、`Caps Lock` 功能鍵層；Profile 名稱保留為 `"OmniWM Trial"` 以免變動現有設定）。`provision.sh` 採用 copy 而非 symlink 以避免 Karabiner GUI 原子存檔破壞連結。
+- **開機自啟**：`~/Library/LaunchAgents/com.andy.omniwm-autostart.plist` 呼叫 `~/.local/bin/omniwm-mode boot`。
 
 ---
 
-## 4. 快速排查與急救指令
+## 4. 快速排查、急救與單一指令還原
 
 ```bash
-# 檢查所有試用元件與權限狀態
-omniwm-trial status
-~/.local/bin/vivaldi-fs-host --status          # 應為 trusted=true hidden=false
-omniwmctl query shell-widgets | grep -A3 problems
+# 單一指令完整還原／修復（symlink、編譯 5 支 Swift binary、LaunchAgent、defaults、重啟 OmniWM）
+~/code/dotfiles/macos/provision.sh              # 含 Homebrew 套件檢查與安裝
+~/code/dotfiles/macos/provision.sh --skip-brew  # 跳過 Homebrew，快速重連與重編
 
-# 如果 Vivaldi UI / Top Bar 狀態卡住，一鍵重置
+# 檢查所有常駐元件、IPC 與權限狀態
+omniwm-mode status
+~/.local/bin/vivaldi-fs-host --status           # 應為 trusted=true hidden=false
+omniwmctl query shell-widgets | jq '.result.payload.problems'
+
+# 若 Vivaldi UI / Top Bar 狀態卡住，一鍵重置
 ~/.local/bin/vivaldi-fs-host --reset
 omniwmctl shell profile default
 
-# 重編譯 Vivaldi 兩支 Swift binary
-swiftc -O -framework AppKit -framework ApplicationServices \
-  ~/code/dotfiles/macos/.local/bin/vivaldi-ui-worker.swift -o ~/.local/bin/vivaldi-ui-worker
-swiftc -O ~/code/dotfiles/macos/.local/bin/vivaldi-fs-host.swift -o ~/.local/bin/vivaldi-fs-host
-
-# 完整退回原本 macOS 工作流（無殘留）
-omniwm-trial off
+# 重啟或暫停 OmniWM 與輔助常駐程式
+omniwm-mode restart
+omniwm-mode stop
+omniwm-mode start
 ```

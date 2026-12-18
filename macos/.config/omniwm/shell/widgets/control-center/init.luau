@@ -22,17 +22,105 @@ local SZ_BODY = 14
 local SZ_SUB = 13
 local SZ_META = 12
 
-local CONTENT = 340
-local INNER = CONTENT - 24
-local SYS_W = 332
-local SYS_INNER = SYS_W - 24
-local NOTIF_W = 368
-local PANEL_H = 524
-local DASH_W = 1264 -- 1280 - 16 (8pt margin on both screen edges)
+-- Reference dimensions for >= 1160pt logical width (proportionally compact on narrower screens)
+local BASE_CONTENT = 340
+local BASE_SYS_W = 332
+local BASE_NOTIF_W = 368
+local BASE_PANEL_H = 524
+local PANEL_PAD_TOTAL = 28 -- look.panel default pad = 14 on each side
+local EDGE_MARGIN = 8
+local PAIR_GAP = 10
+local MIN_CENTER_GAP = 10
 local TRACK = "foreground/0.08"
 local GRAPH_H = 42
 local PAGE = 8
 local TEXT_PAGE = 8
+
+type DashLayout = {
+    content: number,
+    inner: number,
+    sysW: number,
+    sysInner: number,
+    notifW: number,
+    panelH: number,
+    dashW: number,
+    compactH: boolean,
+}
+
+local function sanitizeShellKey(s: string): string
+    return (string.gsub(s, "[^%w_]", "_"))
+end
+
+local function parseMonitorGeo(raw: string?): (number?, number?, number?, number?, number?)
+    if type(raw) ~= "string" then
+        return nil
+    end
+    local fw, fh, vw, vh, _, _, mbH = string.match(raw, "^(%d+),(%d+),(%d+),(%d+),(%d+),(%d+),(%d+)$")
+    local nfw, nfh, nvw, nvh, nmb = tonumber(fw), tonumber(fh), tonumber(vw), tonumber(vh), tonumber(mbH)
+    if nfw and nfh and nvw and nvh and nfw > 0 and nfh > 0 then
+        return nfw, nfh, nvw, nvh, nmb or 0
+    end
+    return nil
+end
+
+local function computeLayout(ctx: Context): DashLayout
+    local data = ctx.data
+    local vars = data.vars or {}
+    local bar = data.bar
+    local fw, fh, vw, vh, mbH = nil, nil, nil, nil, 0
+
+    if bar and bar.monitorId and bar.monitorId ~= "" then
+        fw, fh, vw, vh, mbH = parseMonitorGeo(vars["mon_geo_" .. sanitizeShellKey(bar.monitorId)])
+    end
+    if not fw and bar and bar.monitor and bar.monitor ~= "" then
+        fw, fh, vw, vh, mbH = parseMonitorGeo(vars["mon_geo_name_" .. sanitizeShellKey(bar.monitor)])
+    end
+    if not fw then
+        fw, fh, vw, vh, mbH = parseMonitorGeo(vars["mon_geo_active"])
+    end
+    if not fw and data.island and data.island.usableRect and data.island.usableRect.w > 0 then
+        local u = data.island.usableRect
+        fw, fh, vw, vh = u.w, u.h, u.w, u.h
+        mbH = data.island.menuBar or 0
+    end
+    if not fw then
+        fw, fh, vw, vh, mbH = 1280, 832, 1280, 804, 29
+    end
+
+    local dashW = math.max(640, math.floor((vw or fw) - EDGE_MARGIN * 2))
+    local totalBaseOuter = (BASE_NOTIF_W + PANEL_PAD_TOTAL)
+        + (BASE_SYS_W + PANEL_PAD_TOTAL)
+        + (BASE_CONTENT + PANEL_PAD_TOTAL)
+        + PAIR_GAP
+        + MIN_CENTER_GAP
+
+    local contentW = BASE_CONTENT
+    local sysW = BASE_SYS_W
+    local notifW = BASE_NOTIF_W
+    if dashW < totalBaseOuter then
+        local availInner = math.max(540, dashW - PANEL_PAD_TOTAL * 3 - PAIR_GAP - MIN_CENTER_GAP)
+        local baseSum = BASE_CONTENT + BASE_SYS_W + BASE_NOTIF_W
+        local ratio = availInner / baseSum
+        contentW = math.max(200, math.floor(BASE_CONTENT * ratio))
+        sysW = math.max(200, math.floor(BASE_SYS_W * ratio))
+        notifW = math.max(200, availInner - contentW - sysW)
+    end
+
+    local barH = (bar and bar.style and bar.style.height) or (mbH and mbH > 0 and mbH) or 29
+    local maxH = math.max(340, math.floor((fh or 832) - barH - 48))
+    local panelH = math.min(BASE_PANEL_H, maxH)
+
+    return {
+        content = contentW,
+        inner = contentW - 24,
+        sysW = sysW,
+        sysInner = sysW - 24,
+        notifW = notifW,
+        panelH = panelH,
+        dashW = dashW,
+        compactH = panelH < BASE_PANEL_H,
+    }
+end
 
 local TABS = {
     { id = "overview", symbol = "square.grid.2x2", label = "Control Center" },
@@ -50,35 +138,35 @@ end
 --------------------------------------------------------------------------------
 -- 1. Right Panel: Control Center
 --------------------------------------------------------------------------------
-local function card(props)
-    props.w = CONTENT
+local function card(L: DashLayout, props)
+    props.w = L.content
     return look.group(props)
 end
 
-local function soundCard(ctx)
+local function soundCard(ctx, L: DashLayout)
     local m = audio.state(ctx)
     if not m.volume then
-        return card{ look.text{ text = "Unavailable", size = SZ_BODY, color = "secondaryForeground" } }
+        return card(L, { look.text{ text = "Unavailable", size = SZ_BODY, color = "secondaryForeground" } })
     end
-    return card{
+    return card(L, {
         look.text{ text = "Sound", size = SZ_BODY, weight = "semibold" },
-        ui.row{ w = INNER, gap = 8,
+        ui.row{ w = L.inner, gap = 8,
             look.glyph{ name = m.symbol, w = 18, h = 18 },
-            ui.slider{ value = m.level, w = INNER - 118, h = 16,
+            ui.slider{ value = m.level, w = math.max(60, L.inner - 118), h = 16,
                 color = if m.muted then "mutedForeground" else "accent",
                 onChange = m.set },
             look.text{ text = m.percent, size = SZ_SUB, w = 48, reserve = ctx.format.percent(1) },
-            look.button(m.muteSymbol, m.mute) } }
+            look.button(m.muteSymbol, m.mute) } })
 end
 
-local function brightnessSlider(ctx, display)
+local function brightnessSlider(ctx, display, L: DashLayout)
     local id = display.id or "main"
     local drag = ctx.state.brightnessDrag
     local level = if drag and drag.id == id then drag.level else display.value / 100
     local command = if display.id then "brightness display " .. display.id else "brightness"
-    return ui.row{ w = INNER, gap = 8,
+    return ui.row{ w = L.inner, gap = 8,
         look.glyph{ name = "sun.max", w = 18, h = 18 },
-        ui.slider{ key = "display-brightness-" .. id, value = level, w = INNER - 82, h = 16,
+        ui.slider{ key = "display-brightness-" .. id, value = level, w = math.max(60, L.inner - 82), h = 16,
             color = "accent", help = display.name, onChange = function(owner, event)
                 local value = event.value and math.clamp(event.value, 0, 1)
                 if event.phase == "ended" or event.phase == "cancelled" then
@@ -93,19 +181,19 @@ local function brightnessSlider(ctx, display)
         look.text{ text = ctx.format.percent(level), size = SZ_SUB, w = 48, reserve = ctx.format.percent(1) } }
 end
 
-local function brightnessCard(ctx, unavailable: string)
+local function brightnessCard(ctx, unavailable: string, L: DashLayout)
     local brightness = ctx.data.brightness
     local displays = brightness and brightness.displays or {}
     if brightness and brightness.available and not brightness.mainDisplayId then
         displays = table.clone(displays)
         table.insert(displays, 1, { name = "Main Display", value = brightness.value, available = true })
     end
-    local rows = { w = INNER, gap = 8, center = false }
+    local rows = { w = L.inner, gap = 8, center = false }
     for _, display in displays do
-        local control = if display.available then brightnessSlider(ctx, display) else
+        local control = if display.available then brightnessSlider(ctx, display, L) else
             look.text{ text = unavailable, size = SZ_BODY, color = "secondaryForeground" }
-        rows[#rows + 1] = ui.column{ w = INNER, gap = 4, center = false,
-            look.text{ text = display.name, size = SZ_BODY, maxWidth = INNER }, control }
+        rows[#rows + 1] = ui.column{ w = L.inner, gap = 4, center = false,
+            look.text{ text = display.name, size = SZ_BODY, maxWidth = L.inner }, control }
     end
     if #displays == 0 then
         rows[#rows + 1] = look.text{ text = unavailable, size = SZ_BODY, color = "secondaryForeground" }
@@ -113,33 +201,33 @@ local function brightnessCard(ctx, unavailable: string)
         rows.h = 240
         rows.scroll = true
     end
-    return card{ dashHeading("Brightness"), ui.column(rows) }
+    return card(L, { dashHeading("Brightness"), ui.column(rows) })
 end
 
-local function displaysTab(ctx)
+local function displaysTab(ctx, L: DashLayout)
     local unavailable = "Unavailable"
     local nightShift = ctx.data.nightShift
     local available = nightShift and nightShift.available
     local enabled = available and nightShift.enabled
     local nightShiftStatus = if not available then unavailable elseif enabled then "On" else "Off"
-    return ui.column{ w = CONTENT, gap = 8, center = false,
-        brightnessCard(ctx, unavailable),
-        card{ hover = if available then look.hover else nil,
+    return ui.column{ w = L.content, gap = 8, center = false,
+        brightnessCard(ctx, unavailable, L),
+        card(L, { hover = if available then look.hover else nil,
             onClick = if not available then nil elseif enabled then "night-shift off" else "night-shift on",
-            ui.row{ w = INNER, gap = 8,
+            ui.row{ w = L.inner, gap = 8,
                 look.glyph{ name = "sun.horizon", w = 22, h = 16,
                     color = if enabled then "accent" else "secondaryForeground" },
                 look.text{ text = "Night Shift", size = SZ_BODY, grow = 1 },
-                look.text{ text = nightShiftStatus, size = SZ_BODY, color = "secondaryForeground" } } },
-        card{ hover = look.hover, onClick = "brightness settings",
-            ui.row{ w = INNER, gap = 8,
+                look.text{ text = nightShiftStatus, size = SZ_BODY, color = "secondaryForeground" } } }),
+        card(L, { hover = look.hover, onClick = "brightness settings",
+            ui.row{ w = L.inner, gap = 8,
                 look.glyph{ name = "display", w = 22, h = 16 },
                 look.text{ text = "Displays Settings…", size = SZ_BODY, grow = 1 },
-                look.glyph{ name = "chevron.right", w = 11, h = 11, color = "secondaryForeground" } } } }
+                look.glyph{ name = "chevron.right", w = 11, h = 11, color = "secondaryForeground" } } }) }
 end
 
-local function connection(name: string, text: string, glyph, command: string)
-    local width = (CONTENT - 12) / 2
+local function connection(L: DashLayout, name: string, text: string, glyph, command: string)
+    local width = (L.content - 12) / 2
     return look.group{ w = width, gap = 6, hover = look.hover, onClick = command,
         ui.row{ gap = 6,
             glyph,
@@ -147,7 +235,7 @@ local function connection(name: string, text: string, glyph, command: string)
         look.text{ text = text, size = SZ_META, color = "secondaryForeground", maxWidth = width - 24 } }
 end
 
-local function overview(ctx)
+local function overview(ctx, L: DashLayout)
     local network = wifi.model(ctx)
     local radio = bluetooth.state(ctx)
     local wired = network ~= nil and network.wired
@@ -159,22 +247,22 @@ local function overview(ctx)
         elseif not radio.power then "Off"
         elseif radio.connected > 0 then tostring(radio.connected) .. " · " .. "Connected"
         else "On"
-    local rows = { w = CONTENT, gap = 10, center = false,
+    local rows = { w = L.content, gap = 10, center = false,
         ui.row{ gap = 12,
-            connection(if wired then "Ethernet" else "Wi-Fi", wireless,
+            connection(L, if wired then "Ethernet" else "Wi-Fi", wireless,
                 look.glyph{ name = if wired then "network" elseif network and network.power then "wifi" else "wifi.slash",
                     w = 17, h = 17,
                     color = if wired or network and network.connected then "accent" else "secondaryForeground" },
                 wifi.settings),
-            connection("Bluetooth", devices,
+            connection(L, "Bluetooth", devices,
                 bluetooth.rune(17, if radio and radio.power then "accent" else "secondaryForeground"),
                 if radio and not radio.granted then "bluetooth authorize" else "bluetooth settings") },
-        soundCard(ctx),
-        media.content(ctx, true, CONTENT) }
+        soundCard(ctx, L),
+        media.content(ctx, true, L.content) }
     local dark = ctx.data.appearance == "dark"
-    rows[#rows + 1] = ui.row{ w = CONTENT, gap = 6,
-        look.group{ w = CONTENT - 42, hover = look.hover, onClick = "appearance toggle",
-            ui.row{ w = INNER - 42, gap = 8,
+    rows[#rows + 1] = ui.row{ w = L.content, gap = 6,
+        look.group{ w = L.content - 42, hover = look.hover, onClick = "appearance toggle",
+            ui.row{ w = L.inner - 42, gap = 8,
                 look.glyph{ name = if dark then "moon.fill" else "sun.max.fill", w = 22, h = 17,
                     color = if dark then "accent" else "secondaryForeground" },
                 look.text{ text = "Dark Mode", size = SZ_BODY, grow = 1 },
@@ -184,24 +272,24 @@ local function overview(ctx)
             { w = 36, h = 38, help = "Appearance Settings…" }) }
     local charge = battery.model(ctx)
     if charge then
-        rows[#rows + 1] = card{ hover = look.hover, onClick = charge.settings,
-            ui.row{ w = INNER, gap = 8,
+        rows[#rows + 1] = card(L, { hover = look.hover, onClick = charge.settings,
+            ui.row{ w = L.inner, gap = 8,
                 look.glyph{ name = charge.symbol, w = 22, h = 17 },
                 look.text{ text = "Battery", size = SZ_BODY, grow = 1 },
                 look.text{ text = charge.percent, size = SZ_BODY },
                 look.glyph{ name = "chevron.right", w = 11, h = 11, color = "secondaryForeground" } },
-            look.text{ text = charge.status, size = SZ_META, color = "secondaryForeground" } }
+            look.text{ text = charge.status, size = SZ_META, color = "secondaryForeground" } })
     end
     return ui.column(rows)
 end
 
 local SECTIONS = {
     overview = overview,
-    audio = function(ctx) return audio.content(ctx, CONTENT) end,
+    audio = function(ctx, L: DashLayout) return audio.content(ctx, L.content) end,
     displays = displaysTab,
-    media = function(ctx) return media.content(ctx, false, CONTENT) end,
-    calendar = function(ctx) return calendar.content(ctx, CONTENT) end,
-    weather = function(ctx) return weather.content(ctx, true, CONTENT) end,
+    media = function(ctx, L: DashLayout) return media.content(ctx, false, L.content) end,
+    calendar = function(ctx, L: DashLayout) return calendar.content(ctx, L.content) end,
+    weather = function(ctx, L: DashLayout) return weather.content(ctx, true, L.content) end,
 }
 
 local function selected(ctx): string
@@ -209,10 +297,10 @@ local function selected(ctx): string
     return if SECTIONS[tab] then tab else "overview"
 end
 
-local function controlCenterPanel(ctx)
+local function controlCenterPanel(ctx, L: DashLayout)
     local current = selected(ctx)
-    local tabs = { w = CONTENT, gap = 4 }
-    local tabWidth = (CONTENT - tabs.gap * (#TABS - 1)) / #TABS
+    local tabs = { w = L.content, gap = 4 }
+    local tabWidth = (L.content - tabs.gap * (#TABS - 1)) / #TABS
     local title = "Control Center"
     for _, tab in TABS do
         local active = tab.id == current
@@ -223,12 +311,17 @@ local function controlCenterPanel(ctx)
             state.state.tab = tab.id
         end, { w = tabWidth, h = 32, help = tab.label, fill = if active then "foreground/0.10" else nil })
     end
-    return look.panel(ctx, {
-        w = CONTENT + 28,
+    local props = {
+        w = L.content + PANEL_PAD_TOTAL,
         dashHeading(title),
         ui.row(tabs),
-        SECTIONS[current](ctx),
-    })
+        SECTIONS[current](ctx, L),
+    }
+    if L.compactH then
+        props.h = L.panelH
+        props.scroll = true
+    end
+    return look.panel(ctx, props)
 end
 
 --------------------------------------------------------------------------------
@@ -297,7 +390,7 @@ local function sysMeter(metric, inner: number)
         look.text{ text = metric.detail, size = SZ_META, color = "secondaryForeground", maxWidth = inner, lines = 1 } }
 end
 
-local function systemPanel(ctx)
+local function systemPanel(ctx, L: DashLayout)
     local data = ctx.data
     local system = data.system
     local thermal = data.thermal
@@ -328,25 +421,25 @@ local function systemPanel(ctx)
         mDisk.value = fraction(disk.used, disk.total)
         mDisk.detail = ctx.format.bytes(disk.used, "file") .. " / " .. ctx.format.bytes(disk.total, "file")
             .. " · " .. ctx.format.bytes(rounded(math.max(disk.total - disk.used, 0)), "file") .. " free"
-        hostRow = ui.row{ w = SYS_W, gap = 8,
+        hostRow = ui.row{ w = L.sysW, gap = 8,
             look.glyph{ name = "desktopcomputer", w = 22, h = 22 },
             ui.column{ gap = 2, center = false, grow = 1,
-                look.text{ text = system.host.name, size = SZ_BODY, weight = "semibold", maxWidth = SYS_W - 112 },
-                look.text{ text = system.host.chip, size = SZ_META, color = "secondaryForeground", maxWidth = SYS_W - 112 } },
+                look.text{ text = system.host.name, size = SZ_BODY, weight = "semibold", maxWidth = math.max(80, L.sysW - 112) },
+                look.text{ text = system.host.chip, size = SZ_META, color = "secondaryForeground", maxWidth = math.max(80, L.sysW - 112) } },
             look.text{ text = formatUptime(system.uptime), size = SZ_META, color = "secondaryForeground" } }
     else
-        hostRow = dashHeading("System", SYS_W)
+        hostRow = dashHeading("System", L.sysW)
     end
 
     local metricsList = { mCpu, mGpu, mMem, mDisk }
-    local metricsGroup = { w = SYS_W, gap = 12 }
+    local metricsGroup = { w = L.sysW, gap = 12 }
     for _, metric in metricsList do
         metric.percent = metric.value and ctx.format.percent(metric.value) or "—"
         metric.warn = metric.value ~= nil and metric.value >= 0.9
         metric.hot = metric.temperature ~= nil and metric.temperature > 90
         metric.temperatureText = metric.temperature
             and string.format("%s°C", ctx.format.number(metric.temperature, 0)) or nil
-        metricsGroup[#metricsGroup + 1] = sysMeter(metric, SYS_INNER)
+        metricsGroup[#metricsGroup + 1] = sysMeter(metric, L.sysInner)
     end
 
     local history = data.networkHistory
@@ -356,37 +449,37 @@ local function systemPanel(ctx)
         ctx.format.bytes(history.received, "file"),
         ctx.format.bytes(history.sent, "file")) or "…"
 
-    local graph = { w = SYS_INNER, h = GRAPH_H, radius = 6, fill = TRACK }
+    local graph = { w = L.sysInner, h = GRAPH_H, radius = 6, fill = TRACK }
     if history and #history.down >= 2 then
         local top = 1024
         for _, v in history.down do top = math.max(top, v) end
         for _, v in history.up do top = math.max(top, v) end
-        local dPath = sparklinePath(history.down, SYS_INNER, GRAPH_H, top)
-        local uPath = sparklinePath(history.up, SYS_INNER, GRAPH_H, top)
+        local dPath = sparklinePath(history.down, L.sysInner, GRAPH_H, top)
+        local uPath = sparklinePath(history.up, L.sysInner, GRAPH_H, top)
         if uPath then
-            graph[#graph + 1] = ui.path{ w = SYS_INNER, h = GRAPH_H, viewBox = { 0, 0, SYS_INNER, GRAPH_H },
+            graph[#graph + 1] = ui.path{ w = L.sysInner, h = GRAPH_H, viewBox = { 0, 0, L.sysInner, GRAPH_H },
                 d = uPath, border = "secondaryForeground", borderWidth = 1.2 }
         end
         if dPath then
-            graph[#graph + 1] = ui.path{ w = SYS_INNER, h = GRAPH_H, viewBox = { 0, 0, SYS_INNER, GRAPH_H },
+            graph[#graph + 1] = ui.path{ w = L.sysInner, h = GRAPH_H, viewBox = { 0, 0, L.sysInner, GRAPH_H },
                 d = dPath, border = "accent", borderWidth = 1.5 }
         end
     else
         graph[#graph + 1] = look.text{ text = "Collecting data…", size = SZ_META, color = "secondaryForeground" }
     end
 
-    local netCard = look.group{ w = SYS_W, gap = 7,
-        ui.row{ w = SYS_INNER, gap = 8,
+    local netCard = look.group{ w = L.sysW, gap = 7,
+        ui.row{ w = L.sysInner, gap = 8,
             look.glyph{ name = "network", w = 16, h = 16, color = "secondaryForeground" },
             look.text{ text = "Network", size = SZ_BODY, weight = "semibold", grow = 1 } },
         ui.stack(graph),
-        sysLine("arrow.down", "Download", netDown, SYS_INNER),
-        sysLine("arrow.up", "Upload", netUp, SYS_INNER),
-        sysLine("arrow.up.arrow.down", "Total", netTotal, SYS_INNER) }
+        sysLine("arrow.down", "Download", netDown, L.sysInner),
+        sysLine("arrow.up", "Upload", netUp, L.sysInner),
+        sysLine("arrow.up.arrow.down", "Total", netTotal, L.sysInner) }
 
     return look.panel(ctx, {
-        w = SYS_W + 28,
-        h = PANEL_H,
+        w = L.sysW + PANEL_PAD_TOTAL,
+        h = L.panelH,
         scroll = true,
         hostRow,
         look.group(metricsGroup),
@@ -647,8 +740,8 @@ local function composer(ctx, item, action, width, busy)
     return presentation.group(rows, true)
 end
 
-local function notificationCard(ctx, item)
-    local width = NOTIF_W - 8
+local function notificationCard(ctx, item, L: DashLayout)
+    local width = L.notifW - 8
     local content = width - 16
     local id = string.lower(item.id)
     local value = ctx.data.notifications
@@ -666,7 +759,7 @@ local function notificationCard(ctx, item)
     local name = if app then app.name or item.bundle else item.bundle
     rows[#rows + 1] = ui.row{ w = content, gap = 6,
         ui.icon{ app = item.bundle, w = 18, h = 18, placeholder = "app" },
-        nTextNode{ text = name, style = "small", grow = 1, maxWidth = content - 140 },
+        nTextNode{ text = name, style = "small", grow = 1, maxWidth = math.max(80, content - 140) },
         nTextNode{ text = relativeTime(ctx, item.date), style = "small", color = "secondaryForeground" },
         nButton("×", if canDismiss(value) and item.actionsSupported and not busy
             then "notifications dismiss " .. item.bundle .. " " .. id else nil) }
@@ -773,7 +866,7 @@ local function notifStatus(value)
     return sourceStatus(value)
 end
 
-local function notificationsPanel(ctx)
+local function notificationsPanel(ctx, L: DashLayout)
     local value = ctx.data.notifications
     syncReplies(ctx, value)
     local items = visibleItems(value)
@@ -781,7 +874,7 @@ local function notificationsPanel(ctx)
     local pages = math.max(1, math.ceil(#items / PAGE))
     local page = math.clamp(ctx.state.page or 1, 1, pages)
     local headerTitle = if #items > 0 then string.format("Notifications (%d)", #items) else "Notifications"
-    local header = ui.row{ w = NOTIF_W, gap = 4,
+    local header = ui.row{ w = L.notifW, gap = 4,
         dashHeading(headerTitle),
         ui.box{ grow = 1 },
         nButton("Clear All",
@@ -789,21 +882,21 @@ local function notificationsPanel(ctx)
         nButton("Native", function() omniwm.invokeFlexCommand("open-native-notifications") end),
         nButton("Settings", "notifications settings") }
 
-    local listRows = { w = NOTIF_W, h = PANEL_H - 68, gap = 8, center = false, scroll = true }
+    local listRows = { w = L.notifW, h = math.max(180, L.panelH - 68), gap = 8, center = false, scroll = true }
     local issue = notifStatus(value)
     if issue then
-        nText(listRows, issue, NOTIF_W - 8, "body", "secondaryForeground")
+        nText(listRows, issue, L.notifW - 8, "body", "secondaryForeground")
     end
     if #items == 0 and canDismiss(value) then
         listRows[#listRows + 1] = nTextNode{ text = "No notifications", color = "secondaryForeground" }
     end
     if value and value.error and value.error ~= "" and value.error ~= "Notification snapshot incomplete" then
-        nText(listRows, value.error, NOTIF_W - 8, "small", "secondaryForeground")
+        nText(listRows, value.error, L.notifW - 8, "small", "secondaryForeground")
     end
     if value and value.dismissAll then
         local batch = value.dismissAll
-        local progress = { w = NOTIF_W - 8, gap = 6 }
-        nText(progress, batchMessage(batch), NOTIF_W - 100, "small", "secondaryForeground")
+        local progress = { w = L.notifW - 8, gap = 6 }
+        nText(progress, batchMessage(batch), math.max(100, L.notifW - 100), "small", "secondaryForeground")
         if batch.active then
             progress[#progress + 1] = nButton("Cancel",
                 if batch.state ~= "cancelling" then "notifications cancel-dismiss-all" else nil)
@@ -811,17 +904,17 @@ local function notificationsPanel(ctx)
         listRows[#listRows + 1] = ui.row(progress)
     end
     for index = (page - 1) * PAGE + 1, math.min(page * PAGE, #items) do
-        listRows[#listRows + 1] = notificationCard(ctx, items[index])
+        listRows[#listRows + 1] = notificationCard(ctx, items[index], L)
     end
     if pages > 1 then
-        listRows[#listRows + 1] = ui.row{ w = NOTIF_W - 8, gap = 8, center = true,
+        listRows[#listRows + 1] = ui.row{ w = L.notifW - 8, gap = 8, center = true,
             nButton("Previous", function(state) state.state.page = math.max(1, page - 1) end),
             nTextNode{ text = tostring(page) .. " / " .. tostring(pages), style = "small", color = "secondaryForeground" },
             nButton("Next", function(state) state.state.page = math.min(pages, page + 1) end) }
     end
     return look.panel(ctx, {
-        w = NOTIF_W + 28,
-        h = PANEL_H,
+        w = L.notifW + PANEL_PAD_TOTAL,
+        h = L.panelH,
         header,
         ui.column(listRows),
     })
@@ -836,15 +929,16 @@ function render(_ctx: Context)
 end
 
 function popout(ctx: Context)
-    local leftNotif = notificationsPanel(ctx)
-    local rightPair = ui.row{ gap = 10, center = false,
-        systemPanel(ctx),
-        controlCenterPanel(ctx),
+    local L = computeLayout(ctx)
+    local leftNotif = notificationsPanel(ctx, L)
+    local rightPair = ui.row{ gap = PAIR_GAP, center = false,
+        systemPanel(ctx, L),
+        controlCenterPanel(ctx, L),
     }
     -- Transparent full-width container:
     -- Notifications aligned to screen left, System + Control Center paired at screen right
     return ui.row{
-        w = DASH_W,
+        w = L.dashW,
         center = false,
         leftNotif,
         ui.box{ grow = 1 },
