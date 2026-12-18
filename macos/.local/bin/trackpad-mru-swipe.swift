@@ -134,6 +134,7 @@ final class SwipeTracker {
     func triggerControlCenter() {
         dispatchQueue.async {
             self.runOmni(["shell", "toggle", "control-center"])
+            _ = self.sendWorkerCommand("perf-start")
         }
     }
 

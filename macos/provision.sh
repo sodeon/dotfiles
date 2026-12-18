@@ -220,7 +220,7 @@ rm -f "$HOME/.local/bin/desktop-blackout"
 compile_swift "$SCRIPT_DIR/.local/bin/peek-status.swift"        "$HOME/.local/bin/peek-status"        -framework AppKit -framework IOKit
 compile_swift "$SCRIPT_DIR/.local/bin/trackpad-mru-swipe.swift" "$HOME/.local/bin/trackpad-mru-swipe" -framework IOKit
 compile_swift "$SCRIPT_DIR/.local/bin/vivaldi-fs-host.swift"    "$HOME/.local/bin/vivaldi-fs-host"
-compile_swift "$SCRIPT_DIR/.local/bin/vivaldi-ui-worker.swift"  "$HOME/.local/bin/vivaldi-ui-worker"  -framework AppKit -framework ApplicationServices
+compile_swift "$SCRIPT_DIR/.local/bin/vivaldi-ui-worker.swift"  "$HOME/.local/bin/vivaldi-ui-worker"  -framework AppKit -framework ApplicationServices -framework IOKit
 
 # ------------------------------------------------------------------------------
 # 4. Install & enable Login LaunchAgent

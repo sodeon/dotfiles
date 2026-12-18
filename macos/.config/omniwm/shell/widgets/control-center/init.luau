@@ -390,19 +390,96 @@ local function sysMeter(metric, inner: number)
         look.text{ text = metric.detail, size = SZ_META, color = "secondaryForeground", maxWidth = inner, lines = 1 } }
 end
 
+local function parseSysPerf(raw: string?)
+    if type(raw) ~= "string" or raw == "" then
+        return nil
+    end
+    local vals: { number } = {}
+    for tok in string.gmatch(raw, "[^,]+") do
+        local n = tonumber(tok)
+        if not n then
+            return nil
+        end
+        vals[#vals + 1] = n
+    end
+    if #vals < 10 then
+        return nil
+    end
+    return {
+        cpuPct = vals[1],
+        eMHz = vals[2],
+        pMHz = vals[3],
+        eActPct = vals[4],
+        pActPct = vals[5],
+        gpuPct = vals[6],
+        gpuMHz = vals[7],
+        gpuActPct = vals[8],
+        gpuW = vals[9],
+        cpuW = vals[10],
+    }
+end
+
+local function formatClock(mhz: number, actPct: number): string
+    if mhz <= 0 or actPct < 0.3 then
+        return "idle"
+    end
+    if mhz >= 1000 then
+        return string.format("%.2f GHz", mhz / 1000)
+    end
+    return string.format("%.0f MHz", mhz)
+end
+
+local function formatWatts(w: number): string
+    if w >= 1.0 then
+        return string.format("%.1fW", w)
+    end
+    return string.format("%.2fW", w)
+end
+
 local function systemPanel(ctx, L: DashLayout)
     local data = ctx.data
     local system = data.system
     local thermal = data.thermal
+    local sensors = data.sensors
+    local perf = parseSysPerf(data.vars and data.vars.sys_perf)
     local cpu = data.cpu and data.cpu / 100
     local gpu = data.gpu and data.gpu / 100
     local loading = "Loading…"
 
-    local mCpu = { title = "CPU", symbol = "cpu", value = cpu,
-        detail = cpu and "Total processor" or "Waiting for delta",
+    local cpuVal = cpu
+    local cpuDetail = cpu and "Total processor" or "Waiting for delta"
+    if perf then
+        cpuVal = math.clamp(perf.cpuPct / 100, 0, 1)
+        cpuDetail = string.format("E %s · P %s", formatClock(perf.eMHz, perf.eActPct), formatClock(perf.pMHz, perf.pActPct))
+        if perf.cpuW >= 0.05 then
+            cpuDetail ..= " · " .. formatWatts(perf.cpuW)
+        elseif sensors and sensors.system and sensors.system >= 0.1 then
+            cpuDetail ..= " · Sys " .. formatWatts(sensors.system)
+        end
+    end
+
+    local gpuVal = gpu
+    local gpuName = thermal and thermal.gpuName or nil
+    local gpuDetail = gpuName or (gpu and "Device utilization" or "Unavailable")
+    if perf then
+        gpuVal = math.clamp(perf.gpuPct / 100, 0, 1)
+        local gClock = formatClock(perf.gpuMHz, perf.gpuActPct)
+        local parts: { string } = {}
+        if gpuName and gpuName ~= "" then
+            parts[#parts + 1] = gpuName
+        end
+        parts[#parts + 1] = gClock
+        if perf.gpuW >= 0.01 then
+            parts[#parts + 1] = formatWatts(perf.gpuW)
+        end
+        gpuDetail = table.concat(parts, " · ")
+    end
+
+    local mCpu = { title = "CPU", symbol = "cpu", value = cpuVal,
+        detail = cpuDetail,
         temperature = thermal and thermal.cpu }
-    local mGpu = { title = "GPU", symbol = "cube", value = gpu,
-        detail = thermal and thermal.gpuName or (gpu and "Device utilization" or "Unavailable"),
+    local mGpu = { title = "GPU", symbol = "cube", value = gpuVal,
+        detail = gpuDetail,
         temperature = thermal and thermal.gpu }
     local mMem = { title = "Memory", symbol = "memorychip",
         value = data.memory and data.memory / 100, detail = loading }

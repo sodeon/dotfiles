@@ -39,20 +39,18 @@ require("yamb"):setup {
 	keys = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ",
 }
 
--- Keep 1-col left margin on the left pane (also gives Markers column 0 without overlapping text)
--- and 1-col gap between panes; remove right terminal edge padding, row pill padding & file icons (like Ranger)
+-- Remove outer left/right terminal edge padding, row pill padding & file icons (like Ranger); keep 1-col gap between panes
 function Entity:padding() return "" end
 function Entity:icon() return "" end
 function Linemode:padding() return "" end
 
 function Tab:build()
 	local c = self._chunks
-	local parent_l  = (c[1].w > 0) and 1 or 0
 	local parent_r  = (c[1].w > 0 and c[2].w == 0 and c[3].w > 0) and 1 or 0
-	local current_l = (c[2].w > 0) and 1 or 0
+	local current_l = (c[1].w > 0 and c[2].w > 0) and 1 or 0
 	local current_r = (c[2].w > 0 and c[3].w > 0) and 1 or 0
 	self._children = {
-		Parent:new(c[1]:pad(ui.Pad(0, parent_r, 0, parent_l)), self._tab),
+		Parent:new(c[1]:pad(ui.Pad(0, parent_r, 0, 0)), self._tab),
 		Current:new(c[2]:pad(ui.Pad(0, current_r, 0, current_l)), self._tab),
 		Preview:new(c[3], self._tab),
 		Rails:new(c, self._tab),

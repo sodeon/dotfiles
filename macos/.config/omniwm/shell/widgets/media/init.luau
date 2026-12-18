@@ -6,19 +6,18 @@ local media = require("../lib/media")
 
 function render(ctx)
     local m = media.state(ctx)
-    if not m then
+    if not m or not m.playing then
         return ui.box{ w = 0, h = 0 }
     end
     local behaviour = { onClick = ui.popout, onRightClick = m.toggle, help = m.help }
     local button = look.mediaBar and look.mediaBar(ctx, m)
     if not button then
         local scale = look.scale(ctx)
-        local color = if m.playing then "foreground" else "secondaryForeground"
         local props = table.clone(behaviour)
-        props[1] = look.barGlyph(ctx, { name = m.symbol, size = 14 * scale, color = color })
-        if m.playing and not ctx.data.bar.style.vertical then
-            -- Compact track title (~45% of stock 160*scale) only while playing; paused shows grey icon only
-            props[2] = look.text{ text = m.title, size = 13 * scale, maxWidth = 72 * scale, color = color }
+        props[1] = look.barGlyph(ctx, { name = m.symbol, size = 14 * scale, color = "foreground" })
+        if not ctx.data.bar.style.vertical then
+            -- Compact track title (~45% of stock 160*scale) shown only while playing
+            props[2] = look.text{ text = m.title, size = 13 * scale, maxWidth = 72 * scale, color = "foreground" }
         end
         button = look.bar(ctx, props)
     end

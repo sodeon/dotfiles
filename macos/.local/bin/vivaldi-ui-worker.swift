@@ -1,15 +1,19 @@
 import AppKit
 import ApplicationServices
+import CoreGraphics
 import Darwin
 import Foundation
+import IOKit
 
-// Ultra-low-latency Accessibility helper worker spawned by OmniWM.app (inherits OmniWM's AX TCC grant).
+// Ultra-low-latency Accessibility & Telemetry helper worker spawned by OmniWM.app (inherits OmniWM's AX TCC grant).
 // Responsibilities:
 //   1. Vivaldi View > Hide/Show UI + OmniWM blank/default bar toggle (YouTube windowed fullscreen)
 //   2. Global Right Cmd + f native macOS Fullscreen Space toggle (direct AXFullScreen write)
 //   3. Notification Center Clear All / Native toggle (works with Always Hide native menu bar)
 //   4. Trackpad 3-finger horizontal swipe -> Ctrl+Opt+Cmd+Minus (identical non-empty MRU path to Left Cmd tap)
-// Blocks in kernel accept() at 0.0% idle CPU, ~4 MB RAM, 0 GPU.
+//   5. On-demand Apple Silicon IOReport CPU/GPU frequency, power & frequency-normalized utilization
+//      (runs ONLY while 3-finger Dashboard is open; auto-stops on close for 0.0% idle CPU)
+// Blocks in kernel accept() at 0.0% idle CPU, ~9 MB RAM, 0 GPU.
 
 let sockPath = "/tmp/vivaldi_ui.sock"
 let pidPath = "/tmp/vivaldi_ui.pid"
@@ -29,6 +33,7 @@ try? "\(getpid())".write(toFile: pidPath, atomically: true, encoding: .utf8)
 
 let bgQueue = DispatchQueue.global(qos: .userInteractive)
 let notifQueue = DispatchQueue(label: "com.andy.vivaldi-ui-worker.notifications")
+let perfQueue = DispatchQueue(label: "com.andy.vivaldi-ui-worker.ioreport")
 
 func runOmni(_ args: [String]) {
     let p = Process()
@@ -283,17 +288,52 @@ final class VivaldiAXController {
         }
     }
 
-    private func ncWindow(_ axApp: AXUIElement) -> AXUIElement? {
+    private func ncWindows(_ axApp: AXUIElement) -> [AXUIElement] {
         var winsObj: AnyObject?
         if AXUIElementCopyAttributeValue(axApp, kAXWindowsAttribute as CFString, &winsObj) == .success,
-           let wins = winsObj as? [AXUIElement], let first = wins.first {
-            return first
+           let wins = winsObj as? [AXUIElement] {
+            return wins
         }
-        return nil
+        return []
+    }
+
+    private func isNCDrawerOpen(_ wins: [AXUIElement]) -> Bool {
+        func hasDrawerMarker(_ el: AXUIElement, depth: Int) -> Bool {
+            if depth > 14 { return false }
+            var roleObj: AnyObject?; var titleObj: AnyObject?; var descObj: AnyObject?; var idObj: AnyObject?
+            AXUIElementCopyAttributeValue(el, kAXRoleAttribute as CFString, &roleObj)
+            AXUIElementCopyAttributeValue(el, kAXTitleAttribute as CFString, &titleObj)
+            AXUIElementCopyAttributeValue(el, kAXDescriptionAttribute as CFString, &descObj)
+            AXUIElementCopyAttributeValue(el, kAXIdentifierAttribute as CFString, &idObj)
+            let role = (roleObj as? String) ?? ""
+            let t = ((titleObj as? String) ?? "").lowercased()
+            let d = ((descObj as? String) ?? "").lowercased()
+            let ident = ((idObj as? String) ?? "").lowercased()
+            if role == "AXButton" && (t.contains("edit widgets") || d.contains("edit widgets")
+                || t.contains("編輯小工具") || d.contains("編輯小工具")
+                || t == "clear all" || d == "clear all" || t == "全部清除" || d == "全部清除") {
+                return true
+            }
+            if ident.contains("widget") || ident.contains("nc-drawer") {
+                return true
+            }
+            var chObj: AnyObject?
+            if AXUIElementCopyAttributeValue(el, kAXChildrenAttribute as CFString, &chObj) == .success,
+               let ch = chObj as? [AXUIElement] {
+                for c in ch {
+                    if hasDrawerMarker(c, depth: depth + 1) { return true }
+                }
+            }
+            return false
+        }
+        for w in wins {
+            if hasDrawerMarker(w, depth: 0) { return true }
+        }
+        return false
     }
 
     private func clearPass(_ el: AXUIElement, depth: Int = 0) -> Int {
-        if depth > 9 { return 0 }
+        if depth > 18 { return 0 }
         var cleared = 0
         var roleObj: AnyObject?
         var subroleObj: AnyObject?
@@ -312,22 +352,24 @@ final class VivaldiAXController {
         if role == "AXButton" {
             let t = title.lowercased()
             let d = desc.lowercased()
-            if d == "clear all" || t == "clear all" || d == "全部清除" || t == "全部清除" || d == "clear" || d == "清除" {
+            if d == "clear all" || t == "clear all" || d == "全部清除" || t == "全部清除"
+                || d == "clear" || t == "clear" || d == "清除" || t == "清除" {
                 if AXUIElementPerformAction(el, kAXPressAction as CFString) == .success {
                     return 1
                 }
             }
         }
 
-        if subrole == "AXNotificationCenterBannerStack" || subrole == "AXNotificationCenterBanner" {
+        // Cover all macOS notification item subroles:
+        // AXNotificationCenterBanner, AXNotificationCenterBannerStack,
+        // AXNotificationCenterAlert, AXNotificationCenterAlertStack
+        if subrole.hasPrefix("AXNotificationCenter") {
             var actsRef: CFArray?
             if AXUIElementCopyActionNames(el, &actsRef) == .success, let acts = actsRef as? [String] {
-                if let clearAct = acts.first(where: {
-                    $0.contains("Clear All") || $0.contains("全部清除") || $0.contains("Close") || $0.contains("關閉") || $0.contains("清除")
-                }) {
-                    if AXUIElementPerformAction(el, clearAct as CFString) == .success {
-                        return 1
-                    }
+                let clearAct = acts.first(where: { $0.contains("Clear All") || $0.contains("全部清除") })
+                    ?? acts.first(where: { $0.contains("Close") || $0.contains("關閉") || $0.contains("Clear") || $0.contains("清除") })
+                if let act = clearAct, AXUIElementPerformAction(el, act as CFString) == .success {
+                    return 1
                 }
             }
         }
@@ -342,29 +384,48 @@ final class VivaldiAXController {
         return cleared
     }
 
+    private func sweepNCWindows(_ axApp: AXUIElement, maxPasses: Int = 6) -> Int {
+        var total = 0
+        for _ in 0..<maxPasses {
+            let wins = ncWindows(axApp)
+            if wins.isEmpty { break }
+            var passCleared = 0
+            for win in wins {
+                passCleared += clearPass(win, depth: 0)
+            }
+            total += passCleared
+            if passCleared == 0 { break }
+            usleep(180_000)
+        }
+        return total
+    }
+
     func clearAllNotifications() {
         guard let ncApp = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.notificationcenterui").first else {
             return
         }
         let axApp = AXUIElementCreateApplication(ncApp.processIdentifier)
-        let wasOpen = (ncWindow(axApp) != nil)
-        if !wasOpen {
-            toggleNotifications()
-            for _ in 0..<18 {
-                usleep(40_000)
-                if ncWindow(axApp) != nil { break }
-            }
-            usleep(120_000)
-        }
 
-        for _ in 0..<6 {
-            guard let win = ncWindow(axApp) else { break }
-            let count = clearPass(win, depth: 0)
-            if count == 0 { break }
+        // Pass 1: Immediately clear any floating alerts/banners already exposed in AXWindows (e.g. AXNotificationCenterAlert)
+        _ = sweepNCWindows(axApp, maxPasses: 4)
+
+        // Pass 2: Open Notification Center drawer via Fn+N to sweep stacked/stored notifications, then close if we opened it.
+        // After Pass 1 clears floating alerts, any remaining AXWindow means the drawer was already open.
+        let drawerWasOpen = !ncWindows(axApp).isEmpty || isNCDrawerOpen(ncWindows(axApp))
+        var weOpenedDrawer = false
+        if !drawerWasOpen {
+            toggleNotifications()
+            weOpenedDrawer = true
+            for _ in 0..<20 {
+                usleep(40_000)
+                if !ncWindows(axApp).isEmpty { break }
+            }
             usleep(180_000)
         }
 
-        if !wasOpen && ncWindow(axApp) != nil {
+        _ = sweepNCWindows(axApp, maxPasses: 6)
+
+        if weOpenedDrawer && !ncWindows(axApp).isEmpty {
             toggleNotifications()
         }
     }
@@ -375,6 +436,395 @@ final class VivaldiAXController {
         runOmni(["window", "mark", "remove", "vivaldi-fs"])
     }
 }
+
+// On-demand rootless Apple Silicon IOReport monitor (0.0% CPU when Dashboard is closed).
+final class IOReportMonitor {
+    private typealias CopyChannelsFn = @convention(c) (CFString?, CFString?, UInt64, UInt64, UInt64) -> Unmanaged<CFDictionary>?
+    private typealias MergeChannelsFn = @convention(c) (CFMutableDictionary, CFDictionary, CFTypeRef?) -> Void
+    private typealias CreateSubFn = @convention(c) (UnsafeMutableRawPointer?, CFMutableDictionary, UnsafeMutablePointer<Unmanaged<CFMutableDictionary>?>?, UInt64, CFTypeRef?) -> UnsafeMutableRawPointer?
+    private typealias CreateSamplesFn = @convention(c) (UnsafeMutableRawPointer?, CFMutableDictionary?, CFTypeRef?) -> Unmanaged<CFDictionary>?
+    private typealias CreateDeltaFn = @convention(c) (CFDictionary, CFDictionary, CFTypeRef?) -> Unmanaged<CFDictionary>?
+    private typealias IterateFn = @convention(c) (CFDictionary, @convention(block) (CFDictionary) -> Int32) -> Void
+    private typealias ChannelNameFn = @convention(c) (CFDictionary) -> Unmanaged<CFString>?
+    private typealias ChannelGroupFn = @convention(c) (CFDictionary) -> Unmanaged<CFString>?
+    private typealias UnitLabelFn = @convention(c) (CFDictionary) -> Unmanaged<CFString>?
+    private typealias SimpleGetIntFn = @convention(c) (CFDictionary, Int32) -> Int64
+    private typealias StateCountFn = @convention(c) (CFDictionary) -> Int32
+    private typealias StateNameFn = @convention(c) (CFDictionary, Int32) -> Unmanaged<CFString>?
+    private typealias StateResidencyFn = @convention(c) (CFDictionary, Int32) -> Int64
+
+    private var initialized = false
+    private var available = false
+    private var dlHandle: UnsafeMutableRawPointer?
+    private var createSamplesFn: CreateSamplesFn?
+    private var createDeltaFn: CreateDeltaFn?
+    private var iterateFn: IterateFn?
+    private var getNameFn: ChannelNameFn?
+    private var getGroupFn: ChannelGroupFn?
+    private var getUnitFn: UnitLabelFn?
+    private var getSimpleFn: SimpleGetIntFn?
+    private var getStateCountFn: StateCountFn?
+    private var getStateNameFn: StateNameFn?
+    private var getStateResFn: StateResidencyFn?
+
+    private var subscription: UnsafeMutableRawPointer?
+    private var subDict: CFMutableDictionary?
+    private var eFreqsMHz: [Double] = []
+    private var pFreqsMHz: [Double] = []
+    private var gpuFreqsMHz: [Double] = []
+
+    private var timer: DispatchSourceTimer?
+    private var prevSample: CFDictionary?
+    private var prevTime: CFAbsoluteTime = 0
+    private var startedAt: CFAbsoluteTime = 0
+    private var missedOpenChecks = 0
+
+    private static func toMHz(_ raw: UInt32) -> Double {
+        if raw >= 50_000_000 { return Double(raw) / 1_000_000.0 } // Hz -> MHz (M1-M3 CPU, M1-M5 GPU)
+        if raw >= 50_000     { return Double(raw) / 1_000.0 }     // kHz -> MHz (M4/M5 CPU)
+        return Double(raw)
+    }
+
+    private func loadDVFSTables() {
+        var iter: io_iterator_t = 0
+        guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("AppleARMIODevice"), &iter) == KERN_SUCCESS else {
+            return
+        }
+        defer { IOObjectRelease(iter) }
+        while case let svc = IOIteratorNext(iter), svc != 0 {
+            defer { IOObjectRelease(svc) }
+            var nameBuf = [CChar](repeating: 0, count: 128)
+            IORegistryEntryGetName(svc, &nameBuf)
+            if String(cString: nameBuf) != "pmgr" { continue }
+            var propsRef: Unmanaged<CFMutableDictionary>?
+            guard IORegistryEntryCreateCFProperties(svc, &propsRef, kCFAllocatorDefault, 0) == KERN_SUCCESS,
+                  let props = propsRef?.takeRetainedValue() as? [String: Any] else { continue }
+
+            func parseTable(_ key: String) -> [Double] {
+                guard let data = props[key] as? Data else { return [] }
+                var out: [Double] = []
+                data.withUnsafeBytes { buf in
+                    let n = buf.count / 8
+                    for i in 0..<n {
+                        let raw = buf.load(fromByteOffset: i * 8, as: UInt32.self)
+                        if raw > 0 { out.append(Self.toMHz(raw)) }
+                    }
+                }
+                return out
+            }
+            eFreqsMHz = parseTable("voltage-states1-sram")
+            pFreqsMHz = parseTable("voltage-states5-sram")
+            gpuFreqsMHz = parseTable("voltage-states9-sram")
+            break
+        }
+    }
+
+    private func ensureInit() -> Bool {
+        if initialized { return available }
+        initialized = true
+        loadDVFSTables()
+        guard !eFreqsMHz.isEmpty || !pFreqsMHz.isEmpty || !gpuFreqsMHz.isEmpty else { return false }
+        guard let h = dlopen("/usr/lib/libIOReport.dylib", RTLD_NOW) else { return false }
+        dlHandle = h
+
+        guard let sCopy = dlsym(h, "IOReportCopyChannelsInGroup"),
+              let sMerge = dlsym(h, "IOReportMergeChannels"),
+              let sSub = dlsym(h, "IOReportCreateSubscription"),
+              let sSamp = dlsym(h, "IOReportCreateSamples"),
+              let sDelta = dlsym(h, "IOReportCreateSamplesDelta"),
+              let sIter = dlsym(h, "IOReportIterate"),
+              let sName = dlsym(h, "IOReportChannelGetChannelName"),
+              let sGrp = dlsym(h, "IOReportChannelGetGroup"),
+              let sUnit = dlsym(h, "IOReportChannelGetUnitLabel"),
+              let sSimple = dlsym(h, "IOReportSimpleGetIntegerValue"),
+              let sStCnt = dlsym(h, "IOReportStateGetCount"),
+              let sStName = dlsym(h, "IOReportStateGetNameForIndex"),
+              let sStRes = dlsym(h, "IOReportStateGetResidency") else {
+            return false
+        }
+
+        let copyChannels = unsafeBitCast(sCopy, to: CopyChannelsFn.self)
+        let mergeChannels = unsafeBitCast(sMerge, to: MergeChannelsFn.self)
+        let createSub = unsafeBitCast(sSub, to: CreateSubFn.self)
+        createSamplesFn = unsafeBitCast(sSamp, to: CreateSamplesFn.self)
+        createDeltaFn = unsafeBitCast(sDelta, to: CreateDeltaFn.self)
+        iterateFn = unsafeBitCast(sIter, to: IterateFn.self)
+        getNameFn = unsafeBitCast(sName, to: ChannelNameFn.self)
+        getGroupFn = unsafeBitCast(sGrp, to: ChannelGroupFn.self)
+        getUnitFn = unsafeBitCast(sUnit, to: UnitLabelFn.self)
+        getSimpleFn = unsafeBitCast(sSimple, to: SimpleGetIntFn.self)
+        getStateCountFn = unsafeBitCast(sStCnt, to: StateCountFn.self)
+        getStateNameFn = unsafeBitCast(sStName, to: StateNameFn.self)
+        getStateResFn = unsafeBitCast(sStRes, to: StateResidencyFn.self)
+
+        guard let cCpu = copyChannels("CPU Stats" as CFString, "CPU Core Performance States" as CFString, 0, 0, 0)?.takeRetainedValue(),
+              let merged = CFDictionaryCreateMutableCopy(kCFAllocatorDefault, 0, cCpu) else {
+            return false
+        }
+        if let cGpu = copyChannels("GPU Stats" as CFString, "GPU Performance States" as CFString, 0, 0, 0)?.takeRetainedValue() {
+            mergeChannels(merged, cGpu, nil)
+        }
+        if let cEne = copyChannels("Energy Model" as CFString, nil, 0, 0, 0)?.takeRetainedValue() {
+            mergeChannels(merged, cEne, nil)
+        }
+
+        var subOut: Unmanaged<CFMutableDictionary>?
+        guard let sub = createSub(nil, merged, &subOut, 0, nil),
+              let dict = subOut?.takeRetainedValue() else {
+            return false
+        }
+        subscription = sub
+        subDict = dict
+        available = true
+        return true
+    }
+
+    private func isDashboardOpen() -> Bool {
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else {
+            return false
+        }
+        for w in list {
+            guard (w[kCGWindowOwnerName as String] as? String) == "OmniWM" else { continue }
+            let layer = (w[kCGWindowLayer as String] as? Int) ?? 0
+            guard layer >= 100 else { continue }
+            if let b = w[kCGWindowBounds as String] as? [String: Any],
+               let width = b["Width"] as? Double,
+               let height = b["Height"] as? Double,
+               width >= 200 && height >= 150 {
+                return true
+            }
+        }
+        return false
+    }
+
+    private func unitToJoules(_ val: Int64, _ unit: String) -> Double {
+        let u = unit.trimmingCharacters(in: .whitespacesAndNewlines)
+        switch u {
+        case "nJ": return Double(val) / 1e9
+        case "uJ", "µJ": return Double(val) / 1e6
+        case "mJ": return Double(val) / 1e3
+        case "J": return Double(val)
+        default: return 0
+        }
+    }
+
+    private func computeCSV(from s1: CFDictionary, to s2: CFDictionary, dt: Double) -> String? {
+        guard let createDelta = createDeltaFn,
+              let iterate = iterateFn,
+              let getName = getNameFn,
+              let getGroup = getGroupFn,
+              let getUnit = getUnitFn,
+              let getSimple = getSimpleFn,
+              let getStateCount = getStateCountFn,
+              let getStateName = getStateNameFn,
+              let getStateRes = getStateResFn,
+              let delta = createDelta(s1, s2, nil)?.takeRetainedValue() else {
+            return nil
+        }
+
+        let eMax = eFreqsMHz.max() ?? 0
+        let pMax = pFreqsMHz.max() ?? 0
+        let gMax = gpuFreqsMHz.max() ?? 0
+
+        var sumCoreEffMHz = 0.0
+        var sumCoreMaxMHz = 0.0
+
+        var eActiveWeightedMHz = 0.0
+        var eActiveTicks = 0.0
+        var eTotalTicks = 0.0
+
+        var pActiveWeightedMHz = 0.0
+        var pActiveTicks = 0.0
+        var pTotalTicks = 0.0
+
+        var gpuEffPct = 0.0
+        var gpuActiveMHz = 0.0
+        var gpuActivePct = 0.0
+
+        var cpuJoules = 0.0
+        var gpuJoules = 0.0
+
+        iterate(delta) { ch in
+            let grp = (getGroup(ch)?.takeUnretainedValue() as String?) ?? ""
+            let name = (getName(ch)?.takeUnretainedValue() as String?) ?? ""
+
+            if grp == "CPU Stats" {
+                let isE = name.hasPrefix("ECPU")
+                let isP = name.hasPrefix("PCPU")
+                guard isE || isP else { return 0 }
+                let freqs = isE ? self.eFreqsMHz : self.pFreqsMHz
+                let fMax = isE ? eMax : pMax
+                guard !freqs.isEmpty && fMax > 0 else { return 0 }
+
+                let n = Int(getStateCount(ch))
+                var coreTotal = 0.0
+                var coreActive = 0.0
+                var coreWeightedMHz = 0.0
+                var activeIdx = 0
+                for i in 0..<n {
+                    let sName = (getStateName(ch, Int32(i))?.takeUnretainedValue() as String?) ?? ""
+                    let res = Double(max(0, getStateRes(ch, Int32(i))))
+                    coreTotal += res
+                    if sName == "IDLE" || sName == "OFF" || sName == "DOWN" {
+                        continue
+                    }
+                    if activeIdx < freqs.count {
+                        coreActive += res
+                        coreWeightedMHz += res * freqs[activeIdx]
+                    }
+                    activeIdx += 1
+                }
+                if coreTotal > 0 {
+                    sumCoreEffMHz += (coreWeightedMHz / coreTotal)
+                    sumCoreMaxMHz += fMax
+                    if isE {
+                        eTotalTicks += coreTotal
+                        eActiveTicks += coreActive
+                        eActiveWeightedMHz += coreWeightedMHz
+                    } else {
+                        pTotalTicks += coreTotal
+                        pActiveTicks += coreActive
+                        pActiveWeightedMHz += coreWeightedMHz
+                    }
+                }
+            } else if grp == "GPU Stats" && name == "GPUPH" {
+                guard !self.gpuFreqsMHz.isEmpty && gMax > 0 else { return 0 }
+                let n = Int(getStateCount(ch))
+                var gTotal = 0.0
+                var gActive = 0.0
+                var gWeightedMHz = 0.0
+                for i in 0..<n {
+                    let sName = (getStateName(ch, Int32(i))?.takeUnretainedValue() as String?) ?? ""
+                    let res = Double(max(0, getStateRes(ch, Int32(i))))
+                    gTotal += res
+                    if sName == "OFF" || sName == "IDLE" || sName == "DOWN" {
+                        continue
+                    }
+                    if sName.hasPrefix("P"), let pNum = Int(sName.dropFirst()), pNum >= 1, pNum <= self.gpuFreqsMHz.count {
+                        gActive += res
+                        gWeightedMHz += res * self.gpuFreqsMHz[pNum - 1]
+                    }
+                }
+                if gTotal > 0 {
+                    gpuEffPct = min(100.0, max(0.0, (gWeightedMHz / (gTotal * gMax)) * 100.0))
+                    gpuActivePct = min(100.0, max(0.0, (gActive / gTotal) * 100.0))
+                    if gActive > 0 {
+                        gpuActiveMHz = gWeightedMHz / gActive
+                    }
+                }
+            } else if grp == "Energy Model" {
+                if name == "CPU Energy" {
+                    let u = (getUnit(ch)?.takeUnretainedValue() as String?) ?? ""
+                    cpuJoules += self.unitToJoules(getSimple(ch, 0), u)
+                } else if name == "GPU Energy" {
+                    let u = (getUnit(ch)?.takeUnretainedValue() as String?) ?? ""
+                    gpuJoules += self.unitToJoules(getSimple(ch, 0), u)
+                }
+            }
+            return 0
+        }
+
+        let cpuEffPct = sumCoreMaxMHz > 0 ? min(100.0, max(0.0, (sumCoreEffMHz / sumCoreMaxMHz) * 100.0)) : 0.0
+        let eMHz = eActiveTicks > 0 ? (eActiveWeightedMHz / eActiveTicks) : 0.0
+        let pMHz = pActiveTicks > 0 ? (pActiveWeightedMHz / pActiveTicks) : 0.0
+        let eActPct = eTotalTicks > 0 ? (eActiveTicks / eTotalTicks) * 100.0 : 0.0
+        let pActPct = pTotalTicks > 0 ? (pActiveTicks / pTotalTicks) * 100.0 : 0.0
+        let safeDt = max(dt, 0.05)
+        let cpuW = max(0.0, cpuJoules / safeDt)
+        let gpuW = max(0.0, gpuJoules / safeDt)
+
+        return String(
+            format: "%.1f,%.0f,%.0f,%.1f,%.1f,%.1f,%.0f,%.1f,%.2f,%.2f",
+            cpuEffPct, eMHz, pMHz, eActPct, pActPct, gpuEffPct, gpuActiveMHz, gpuActivePct, gpuW, cpuW
+        )
+    }
+
+    func sampleOnceSync() -> String {
+        var result = "unavailable\n"
+        perfQueue.sync {
+            guard ensureInit(),
+                  let createSamples = createSamplesFn,
+                  let s1 = createSamples(subscription, subDict, nil)?.takeRetainedValue() else {
+                return
+            }
+            let t1 = CFAbsoluteTimeGetCurrent()
+            usleep(200_000)
+            guard let s2 = createSamples(subscription, subDict, nil)?.takeRetainedValue() else {
+                return
+            }
+            let dt = CFAbsoluteTimeGetCurrent() - t1
+            if let csv = computeCSV(from: s1, to: s2, dt: dt) {
+                result = csv + "\n"
+            }
+        }
+        return result
+    }
+
+    private func stopLocked(clearVar: Bool) {
+        timer?.cancel()
+        timer = nil
+        prevSample = nil
+        missedOpenChecks = 0
+        if clearVar {
+            runOmni(["shell", "unset", "sys_perf"])
+        }
+    }
+
+    func start() {
+        perfQueue.async { [weak self] in
+            guard let self = self else { return }
+            guard self.ensureInit(),
+                  let createSamples = self.createSamplesFn else {
+                return
+            }
+            self.stopLocked(clearVar: false)
+            self.startedAt = CFAbsoluteTimeGetCurrent()
+            self.prevSample = createSamples(self.subscription, self.subDict, nil)?.takeRetainedValue()
+            self.prevTime = self.startedAt
+
+            let t = DispatchSource.makeTimerSource(queue: perfQueue)
+            // Quick 250ms first delta so Dashboard populates almost instantly, then 1.0s cadence
+            t.schedule(deadline: .now() + .milliseconds(250), repeating: .seconds(1), leeway: .milliseconds(100))
+            t.setEventHandler { [weak self] in
+                guard let self = self else { return }
+                let now = CFAbsoluteTimeGetCurrent()
+                if (now - self.startedAt) > 180.0 {
+                    self.stopLocked(clearVar: true)
+                    return
+                }
+                if !self.isDashboardOpen() {
+                    self.missedOpenChecks += 1
+                    // Allow 1 grace tick right after swipe-down while OmniWM animates/presents popout
+                    if self.missedOpenChecks >= 2 || (now - self.startedAt) > 1.2 {
+                        self.stopLocked(clearVar: true)
+                    }
+                    return
+                }
+                self.missedOpenChecks = 0
+                guard let createSamples = self.createSamplesFn,
+                      let cur = createSamples(self.subscription, self.subDict, nil)?.takeRetainedValue() else {
+                    return
+                }
+                if let prev = self.prevSample,
+                   let csv = self.computeCSV(from: prev, to: cur, dt: now - self.prevTime) {
+                    runOmni(["shell", "set", "sys_perf", csv])
+                }
+                self.prevSample = cur
+                self.prevTime = now
+            }
+            self.timer = t
+            t.resume()
+        }
+    }
+
+    func stop() {
+        perfQueue.async { [weak self] in
+            self?.stopLocked(clearVar: true)
+        }
+    }
+}
+
+let perfMonitor = IOReportMonitor()
 
 let controller = VivaldiAXController()
 // Pre-warm Vivaldi menu item handle once if Vivaldi is already open
@@ -449,6 +899,12 @@ while true {
             notifQueue.async {
                 controller.clearAllNotifications()
             }
+        case "perf-start":
+            perfMonitor.start()
+        case "perf-stop":
+            perfMonitor.stop()
+        case "perf-once":
+            reply = perfMonitor.sampleOnceSync()
         case "status":
             reply = "trusted=\(AXIsProcessTrusted()) hidden=\(controller.isUIHidden()) nativeFs=\(controller.isVivaldiNativeFullscreen()) pid=\(getpid())\n"
         default:

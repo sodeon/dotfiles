@@ -111,6 +111,10 @@ if let first = args.first, first.hasPrefix("--") {
     case "--clear-notifications": sendToWorker("clear-notifications")
     case "--toggle-notifications": sendToWorker("toggle-notifications")
     case "--prev-ws":        sendToWorker("prev-ws")
+    case "--perf-start":     sendToWorker("perf-start")
+    case "--perf-stop":      sendToWorker("perf-stop")
+    case "--perf-once":
+        if let s = sendToWorker("perf-once") { fputs(s, stdout) }
     case "--menubar-show":   setMenuBarAutoHide(false)
     case "--menubar-hide":   setMenuBarAutoHide(true)
     case "--status":

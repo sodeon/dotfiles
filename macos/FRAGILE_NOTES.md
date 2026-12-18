@@ -56,7 +56,7 @@ YouTube 按 f / Esc
 - `control-center`（~930 行：三欄 Dashboard、跨解析度動態計算）
 - `workspaces`（528 行：上標視窗數量與精簡極簡條）
 - `active-window`（動態瀏海寬度計算、`idx/total` 視窗序號）
-- `media`（播放時曲目標題寬度縮為原版 45%：`72 * scale`；暫停時只顯示 `secondaryForeground` 灰色 `pause.fill` 圖示、不顯示曲目文字）
+- `media`（僅在播放中顯示，曲目標題寬度縮為原版 45%：`72 * scale`；暫停時整個隱藏）
 - `clock`、`volume`、`battery-details`（極簡純數字文字樣式）
 
 #### 風險成因
@@ -95,6 +95,10 @@ omniwmctl shell profile default
 - **`Right Cmd + b` 切換顯示原生 macOS Menu Bar**
   - 檔案：`init.luau` (`MOD .. "B"`) + `vivaldi-fs-host.swift` (`--menubar-show` / `--menubar-hide`)
   - 風險：透過寫入全域偏好 `_HIHideMenuBar` 並發送 `AppleInterfaceMenuBarHidingChangedNotification` 達成 `<2ms` 即時顯示／隱藏原生 Menu Bar（與 System Settings 的 `autohide menu bar` 同步）；若未來 macOS 更動該通知名稱，可改回呼叫 `osascript -e 'tell application "System Events" to set autohide menu bar of dock preferences to false/true'`。
+- **Dashboard 頻率加權 CPU／GPU 監控（On-Demand `IOReport`）**
+  - 檔案：`vivaldi-ui-worker.swift` (`IOReportMonitor`) + `trackpad-mru-swipe.swift` (`perf-start`) + `control-center/init.luau` (`sys_perf`)
+  - 風險：使用免 root 的私有動態庫 `/usr/lib/libIOReport.dylib`（`CPU Core Performance States` / `GPU Performance States` / `Energy Model`）與 IORegistry `pmgr` 的 `voltage-states{1,5,9}-sram` 頻率表（自動相容 Hz 與 M4/M5 的 kHz 單位）；未來新世代 Apple Silicon 若改動通道前綴（`ECPU`/`PCPU`/`GPUPH`）需更新對應表，失敗時會自動退回 OmniWM 原生 `data.cpu`/`data.gpu`。
+  - 省電設計：僅在三指下拉展開 Dashboard 期間每秒取樣，透過 `CGWindowListCopyWindowInfo` 偵測 popout 關閉即立即停掉計時器並清除 `sys_perf`（關閉期間 0.0% CPU、0 喚醒）。
 - **`init.luau` 螢幕幾何廣播（`mon_geo_*`）**
   - 檔案：`init.luau` → `control-center`、`active-window`
   - 風險：OmniWM `shell set` 僅接受 `[A-Za-z0-9_]` 鍵名（已做 `sanitizeShellKey` 正規化）；若 OmniWM 未來移除 `shell set` 或更改 `ConfigMonitorRow` 欄位名，widget 會安全退回預設寬度 `1280×832`（`440pt` 標題上限）。
