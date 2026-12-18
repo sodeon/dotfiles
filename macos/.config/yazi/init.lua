@@ -10,7 +10,7 @@ require("smart-enter"):setup {
 	open_multi = true,
 }
 
--- Start in 2-pane layout [0, 45, 55], while `za` toggles 3-pane [15, 45, 55]
+-- Start in 2-pane layout [0, 50, 50] (50:50), while `za` toggles 3-pane [15, 50, 50]
 require("toggle-pane"):entry("min-parent")
 
 -- Media preview (thumbnail + clean metadata, keeping codec / bit depth / transfer curve)
@@ -39,18 +39,20 @@ require("yamb"):setup {
 	keys = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ",
 }
 
--- Remove outer left/right terminal edge padding, row pill padding & file icons (like Ranger); keep 1-col gap between panes
+-- Keep 1-col left margin on the left pane (also gives Markers column 0 without overlapping text)
+-- and 1-col gap between panes; remove right terminal edge padding, row pill padding & file icons (like Ranger)
 function Entity:padding() return "" end
 function Entity:icon() return "" end
 function Linemode:padding() return "" end
 
 function Tab:build()
 	local c = self._chunks
+	local parent_l  = (c[1].w > 0) and 1 or 0
 	local parent_r  = (c[1].w > 0 and c[2].w == 0 and c[3].w > 0) and 1 or 0
-	local current_l = (c[1].w > 0 and c[2].w > 0) and 1 or 0
+	local current_l = (c[2].w > 0) and 1 or 0
 	local current_r = (c[2].w > 0 and c[3].w > 0) and 1 or 0
 	self._children = {
-		Parent:new(c[1]:pad(ui.Pad(0, parent_r, 0, 0)), self._tab),
+		Parent:new(c[1]:pad(ui.Pad(0, parent_r, 0, parent_l)), self._tab),
 		Current:new(c[2]:pad(ui.Pad(0, current_r, 0, current_l)), self._tab),
 		Preview:new(c[3], self._tab),
 		Rails:new(c, self._tab),

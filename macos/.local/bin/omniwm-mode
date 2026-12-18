@@ -75,7 +75,11 @@ stop_daemons() {
 start_session() {
     local is_boot="${1:-0}"
     local kb_retries=3
-    [[ "$is_boot" == "1" ]] && kb_retries=20
+    local ipc_retries=40
+    if [[ "$is_boot" == "1" ]]; then
+        kb_retries=20
+        ipc_retries=80
+    fi
 
     ensure_hidden_chrome
     start_daemon "$BLACKOUT_BIN" "desktop-blackout"
@@ -87,7 +91,7 @@ start_session() {
     fi
 
     if [[ -x "$OMNIWM_CTL" ]]; then
-        for _ in $(seq 1 40); do
+        for _ in $(seq 1 "$ipc_retries"); do
             if "$OMNIWM_CTL" ping >/dev/null 2>&1; then
                 echo "  [OK] OmniWM IPC ready (pong)"
                 break
@@ -97,9 +101,49 @@ start_session() {
     fi
 }
 
+find_ghostty_term_window() {
+    command -v jq >/dev/null 2>&1 || return 0
+    "$OMNIWM_CTL" query windows --bundle-id com.mitchellh.ghostty --json 2>/dev/null \
+        | jq -r '.result.payload.windows[]? | select((.isScratchpad | not) and ((.title // "") | startswith("Yazi:") | not)) | .id' \
+        | head -n 1 || true
+}
+
+ensure_boot_term_workspace() {
+    [[ -x "$OMNIWM_CTL" ]] || return 0
+    "$OMNIWM_CTL" ping >/dev/null 2>&1 || return 0
+
+    sleep 0.3
+    "$OMNIWM_CTL" command switch-workspace 2 >/dev/null 2>&1 || true
+
+    local existing_id
+    existing_id="$(find_ghostty_term_window)"
+    if [[ -n "$existing_id" ]]; then
+        "$OMNIWM_CTL" window move-to-workspace "$existing_id" 2 >/dev/null 2>&1 || true
+        "$OMNIWM_CTL" window focus "$existing_id" >/dev/null 2>&1 || true
+        echo "  [OK] Booted on WS 2 (Term) with existing Ghostty"
+        return 0
+    fi
+
+    open -na Ghostty
+    local new_id=""
+    for _ in $(seq 1 20); do
+        sleep 0.2
+        new_id="$(find_ghostty_term_window)"
+        if [[ -n "$new_id" ]]; then
+            "$OMNIWM_CTL" command switch-workspace 2 >/dev/null 2>&1 || true
+            "$OMNIWM_CTL" window move-to-workspace "$new_id" 2 >/dev/null 2>&1 || true
+            "$OMNIWM_CTL" window focus "$new_id" >/dev/null 2>&1 || true
+            echo "  [OK] Booted on WS 2 (Term) with new Ghostty"
+            return 0
+        fi
+    done
+    echo "  [OK] Booted on WS 2 (Term) and launched Ghostty"
+}
+
 cmd_boot() {
     echo "==> [boot] Starting OmniWM session ($(date '+%Y-%m-%d %H:%M:%S'))..."
     start_session 1
+    ensure_boot_term_workspace
 }
 
 cmd_start() {

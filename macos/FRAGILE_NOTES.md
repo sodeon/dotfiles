@@ -50,12 +50,13 @@ YouTube 按 f / Esc
 
 ---
 
-### 1.2 6 個 Forked OmniShell Widgets（`brew upgrade omniwm` 高升級風險）
+### 1.2 7 個 Forked OmniShell Widgets（`brew upgrade omniwm` 高升級風險）
 
-目前覆寫了 6 個內建 OmniShell widget，全部直接 `require("../lib/...")` 呼叫 OmniWM 內部未承諾向後相容的 UI library：
+目前覆寫了 7 個內建 OmniShell widget，全部直接 `require("../lib/...")` 呼叫 OmniWM 內部未承諾向後相容的 UI library：
 - `control-center`（~930 行：三欄 Dashboard、跨解析度動態計算）
 - `workspaces`（528 行：上標視窗數量與精簡極簡條）
 - `active-window`（動態瀏海寬度計算、`idx/total` 視窗序號）
+- `media`（播放時曲目標題寬度縮為原版 45%：`72 * scale`；暫停時只顯示 `secondaryForeground` 灰色 `pause.fill` 圖示、不顯示曲目文字）
 - `clock`、`volume`、`battery-details`（極簡純數字文字樣式）
 
 #### 風險成因
@@ -87,6 +88,9 @@ omniwmctl shell profile default
 - **OmniWM `shell/blank` 純黑覆蓋列**
   - 檔案：`~/code/dotfiles/macos/.config/omniwm/shell/blank/shell.luau`
   - 風險：依賴 `overlappingMenuBar` 持續把原生 Menu Bar 壓出畫面，並刻意在 `trailing` 掛載 `0x0` 隱形 `control-center`（需確保 `~/.config/omniwm/shell/blank/lib` 與 `widgets/control-center` symlink 存在，由 `provision.sh` 維護）讓全螢幕模式仍可用三指手勢。
+- **`Right Cmd + b` 切換顯示原生 macOS Menu Bar**
+  - 檔案：`init.luau` (`MOD .. "B"`) + `vivaldi-fs-host.swift` (`--menubar-show` / `--menubar-hide`)
+  - 風險：透過寫入全域偏好 `_HIHideMenuBar` 並發送 `AppleInterfaceMenuBarHidingChangedNotification` 達成 `<2ms` 即時顯示／隱藏原生 Menu Bar（與 System Settings 的 `autohide menu bar` 同步）；若未來 macOS 更動該通知名稱，可改回呼叫 `osascript -e 'tell application "System Events" to set autohide menu bar of dock preferences to false/true'`。
 - **`init.luau` 螢幕幾何廣播（`mon_geo_*`）**
   - 檔案：`init.luau` → `control-center`、`active-window`
   - 風險：OmniWM `shell set` 僅接受 `[A-Za-z0-9_]` 鍵名（已做 `sanitizeShellKey` 正規化）；若 OmniWM 未來移除 `shell set` 或更改 `ConfigMonitorRow` 欄位名，widget 會安全退回預設寬度 `1280×832`（`440pt` 標題上限）。
@@ -106,7 +110,7 @@ omniwmctl shell profile default
 - **`mpv`**：`layout = "float"` + `border=no` + `fs=no` + `geometry=100%x100%+0+0` + `f`/右鍵/雙擊切換 `blank`/`default` Top Bar；預設採用 Apple Silicon 低功耗縮放（`spline36`/`bilinear`/`deband=no`），需要高畫質去色帶時按 `D` 切換或用 `mpv --profile=hq`。
 - **`Yazi`**：`~/.config/yazi/init.lua` 標準 DDS 標題設定與官方外掛。
 - **`Karabiner-Elements`**：已定案的永久鍵位層（`Right Cmd` 完整層、`Tab` 左手 `1..9` & `h/j/k/l`、`Left Cmd` 單擊 MRU、`Caps Lock` 功能鍵層；Profile 名稱保留為 `"OmniWM Trial"` 以免變動現有設定）。`provision.sh` 採用 copy 而非 symlink 以避免 Karabiner GUI 原子存檔破壞連結。
-- **開機自啟**：`~/Library/LaunchAgents/com.andy.omniwm-autostart.plist` 呼叫 `~/.local/bin/omniwm-mode boot`。
+- **開機自啟**：`~/Library/LaunchAgents/com.andy.omniwm-autostart.plist` 呼叫 `~/.local/bin/omniwm-mode boot`（啟動 OmniWM 與背景 helper 後切至 WS 2 `Term` 並自動開啟 Ghostty）。
 
 ---
 

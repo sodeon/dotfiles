@@ -1,9 +1,9 @@
 #:schema https://yazi-rs.github.io/schemas/yazi.json
 
 [mgr]
-# Base ratio is 3-pane [15, 45, 55]; init.lua calls toggle-pane min-parent on startup
-# so Yazi opens as 2-pane [0, 45, 55] (45:55) and `za` toggles 3-pane [15, 45, 55].
-ratio          = [ 15, 45, 55 ]
+# Base ratio is 3-pane [15, 50, 50]; init.lua calls toggle-pane min-parent on startup
+# so Yazi opens as 2-pane [0, 50, 50] (50:50) and `za` toggles 3-pane [15, 50, 50].
+ratio          = [ 15, 50, 50 ]
 sort_by        = "mtime"
 sort_reverse   = true
 sort_sensitive = false

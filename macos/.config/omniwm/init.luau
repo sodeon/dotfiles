@@ -51,6 +51,7 @@ local wsHistory: { string } = {}
 local lastLaunchAt: { [string]: number } = {}
 local lastBarWindowId: string? = nil
 local desiredBarBlank: boolean = false
+local nativeMenuBarOpen: boolean = false
 local lastWorkerCheckAt: number = -999
 local VIVALDI_FS_HOST = "/Users/andy/.local/bin/vivaldi-fs-host"
 local WS_READS: { ConfigRead } = { "workspaces", "windows", "workspaceBar", "shell", "focusTarget", "marks", "details" }
@@ -211,20 +212,28 @@ local function findFocusedWindow(
     return nil
 end
 
+local function isWorkspaceBarVisible(wb: ConfigWorkspaceBar?): boolean
+    if not wb or not wb.displays or #wb.displays == 0 then
+        return true
+    end
+    for _, d in wb.displays do
+        if d.visible then
+            return true
+        end
+    end
+    return false
+end
+
 -- Switch OmniWM Top Bar between "default" (normal widgets) and "blank" (solid #000000 notch bar
 -- with zero widgets, keeping OmniWM's overlappingMenuBar active so macOS native menu bar stays hidden).
 local function setTopBarBlank(shell: ConfigShellReport?, wb: ConfigWorkspaceBar?, wantBlank: boolean, forceLaunch: boolean?)
-    if wb and wb.displays and #wb.displays > 0 then
-        local anyVisible = false
-        for _, d in wb.displays do
-            if d.visible then
-                anyVisible = true
-                break
-            end
-        end
-        if not anyVisible then
-            wm.dispatch(cmd.toggleWorkspaceBar())
-        end
+    local barVisible = isWorkspaceBarVisible(wb)
+    if not barVisible then
+        wm.dispatch(cmd.toggleWorkspaceBar())
+    end
+    if nativeMenuBarOpen or not barVisible then
+        nativeMenuBarOpen = false
+        wm.launch({ VIVALDI_FS_HOST, "--menubar-hide" })
     end
     local curProfile = shell and shell.profile or nil
     local targetProfile = if wantBlank then "blank" else "default"
@@ -256,8 +265,10 @@ local function syncTopBarForWindow(
     end
 
     if shouldBlank then
-        lastBarWindowId = winId
-        setTopBarBlank(shell, wb, true)
+        if force or winId ~= lastBarWindowId or not nativeMenuBarOpen then
+            lastBarWindowId = winId
+            setTopBarBlank(shell, wb, true)
+        end
     elseif force or winId ~= lastBarWindowId then
         lastBarWindowId = winId
         setTopBarBlank(shell, wb, false)
@@ -647,13 +658,22 @@ wm.keymap.set(MOD_SHIFT .. "Slash", cmd.scratchpad("assign", 1), { label = "Assi
 -- Native macOS Menu Bar access:
 --   Right Cmd + m         -> fuzzy-search current app's macOS menus (Command Palette menu mode)
 --   Right Cmd + Shift + m -> popup current app's macOS menu bar at cursor (Menu Anywhere)
---   Right Cmd + b         -> toggle OmniWM Top Bar (hiding OmniWM bar exposes macOS native menu bar)
+--   Right Cmd + b         -> swap OmniWM Top Bar <-> macOS native Menu Bar (toggles _HIHideMenuBar)
 wm.keymap.set(MOD .. "M", cmd.openCommandPalette("menu"), { label = "Search App Menus" })
 wm.keymap.set(MOD_SHIFT .. "M", cmd.openMenuAnywhere(), { label = "Open Menu Anywhere" })
 wm.keymap.set(MOD .. "B", function(ctx: ConfigContext)
     local w = findFocusedWindow(ctx.windows, ctx.focusTarget)
     lastBarWindowId = w and w.id or nil
-    wm.dispatch(cmd.toggleWorkspaceBar())
+    local barVisible = isWorkspaceBarVisible(ctx.workspaceBar)
+    if barVisible then
+        nativeMenuBarOpen = true
+        wm.dispatch(cmd.toggleWorkspaceBar())
+        wm.launch({ VIVALDI_FS_HOST, "--menubar-show" })
+    else
+        nativeMenuBarOpen = false
+        wm.dispatch(cmd.toggleWorkspaceBar())
+        wm.launch({ VIVALDI_FS_HOST, "--menubar-hide" })
+    end
 end, { reads = WS_READS, label = "Toggle OmniWM Top Bar / Reveal macOS Menu Bar" })
 
 -- Exported Flex commands for OmniShell widgets (work reliably even with Always Hide native menu bar)

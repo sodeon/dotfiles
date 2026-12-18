@@ -69,6 +69,36 @@ func sendResponse(_ obj: [String: Any]) {
     }
 }
 
+func setMenuBarAutoHide(_ hide: Bool) {
+    let cur = CFPreferencesCopyValue(
+        "_HIHideMenuBar" as CFString,
+        kCFPreferencesAnyApplication,
+        kCFPreferencesCurrentUser,
+        kCFPreferencesAnyHost
+    ) as? Bool
+    if cur == hide {
+        return
+    }
+    CFPreferencesSetValue(
+        "_HIHideMenuBar" as CFString,
+        hide as CFBoolean,
+        kCFPreferencesAnyApplication,
+        kCFPreferencesCurrentUser,
+        kCFPreferencesAnyHost
+    )
+    CFPreferencesSynchronize(
+        kCFPreferencesAnyApplication,
+        kCFPreferencesCurrentUser,
+        kCFPreferencesAnyHost
+    )
+    DistributedNotificationCenter.default().postNotificationName(
+        NSNotification.Name("AppleInterfaceMenuBarHidingChangedNotification"),
+        object: nil,
+        userInfo: nil,
+        deliverImmediately: true
+    )
+}
+
 // CLI mode (used by OmniWM init.luau)
 let args = Array(CommandLine.arguments.dropFirst())
 if let first = args.first, first.hasPrefix("--") {
@@ -81,6 +111,8 @@ if let first = args.first, first.hasPrefix("--") {
     case "--clear-notifications": sendToWorker("clear-notifications")
     case "--toggle-notifications": sendToWorker("toggle-notifications")
     case "--prev-ws":        sendToWorker("prev-ws")
+    case "--menubar-show":   setMenuBarAutoHide(false)
+    case "--menubar-hide":   setMenuBarAutoHide(true)
     case "--status":
         if let s = sendToWorker("status") { fputs(s, stdout) }
     default: break

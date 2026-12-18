@@ -91,7 +91,7 @@ prepend_keymap = [
 	{ on = [ "z", "p" ], run = "plugin toggle-pane min-preview",              desc = "Show/hide preview pane" },
 	{ on = [ "z", "v" ], run = "plugin toggle-pane min-preview",              desc = "Toggle preview pane (reveal long filenames)" },
 	{ on = [ "z", "P" ], run = "plugin toggle-pane max-preview",              desc = "Maximize/restore preview pane" },
-	{ on = [ "z", "a" ], run = "plugin toggle-pane min-parent",               desc = "Toggle 2-pane [0,3,4] <-> 3-pane [1,3,4]" },
+	{ on = [ "z", "a" ], run = "plugin toggle-pane min-parent",               desc = "Toggle 2-pane [0,50,50] <-> 3-pane [15,50,50]" },
 	{ on = [ "z", "i" ], run = "plugin mediainfo -- toggle-preview",          desc = "Toggle media image preview" },
 	{ on = [ "z", "m" ], run = "plugin mediainfo -- toggle-metadata",         desc = "Toggle media metadata text" },
 	{ on = [ "z", "f" ], run = "filter --smart",                              desc = "Filter files in CWD" },
