@@ -1,0 +1,30 @@
+{
+  "manifest_version": 3,
+  "name": "Vivaldi Windowed Fullscreen (No macOS Space)",
+  "version": "1.3.0",
+  "description": "Keeps HTML5 video fullscreen inside normal Vivaldi windows (zero macOS Space) and passes straight through to native fullscreen when already in a macOS Fullscreen Space.",
+  "permissions": [
+    "nativeMessaging"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"],
+      "run_at": "document_start",
+      "world": "MAIN",
+      "all_frames": true,
+      "match_about_blank": true
+    },
+    {
+      "matches": ["<all_urls>"],
+      "js": ["bridge.js"],
+      "run_at": "document_start",
+      "world": "ISOLATED",
+      "all_frames": true,
+      "match_about_blank": true
+    }
+  ]
+}

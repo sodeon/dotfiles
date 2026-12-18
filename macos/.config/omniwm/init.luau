@@ -1,0 +1,539 @@
+--!strict
+-- OmniWM v0.9.5 programmatic rules, in-process MRU/auto-return lifecycle, and Tab-Layer keymap
+-- All key chords below are emitted by Karabiner-Elements ("OmniWM Trial" profile) for <1ms zero-fork dispatch.
+
+local wm = omniwm
+local cmd = wm.cmd
+
+local MOD = "Control+Option+Command+"
+local MOD_SHIFT = "Control+Option+Shift+Command+"
+
+--------------------------------------------------------------------------------
+-- 1. App Placement & Floating Rules (mirrors ubuntu/.config/hypr/rules.conf)
+--------------------------------------------------------------------------------
+wm.rule({ bundleId = "com.vivaldi.Vivaldi", assignToWorkspace = "1", layout = "tile", initialContainerPrimarySpan = 1.0 })
+wm.rule({ bundleId = "com.google.Chrome", assignToWorkspace = "1", layout = "tile", initialContainerPrimarySpan = 1.0 })
+
+-- Ghostty running Yazi (dynamic title "Yazi: <cwd>") -> WS 3 (File); regular Ghostty stays on active WS (splits on WS 2)
+wm.rule({ bundleId = "com.mitchellh.ghostty", titleRegex = "(?i)yazi", assignToWorkspace = "3", layout = "tile", initialContainerPrimarySpan = 1.0 })
+
+wm.rule({ bundleId = "com.google.antigravity", assignToWorkspace = "4", layout = "tile", initialContainerPrimarySpan = 1.0 })
+wm.rule({ bundleId = "com.blackmagic-design.DaVinciResolve", assignToWorkspace = "4", layout = "tile", initialContainerPrimarySpan = 1.0 })
+wm.rule({ bundleId = "com.microsoft.VSCode", assignToWorkspace = "4", layout = "tile", initialContainerPrimarySpan = 1.0 })
+
+-- Video / Photo / Media Viewers -> WS 9 (Viewer)
+-- Include appNameSubstring = "mpv" because Homebrew CLI mpv has no bundleId.
+-- mpv uses layout = "float" so OmniWM never fights mpv's borderless non-native fullscreen or aspect ratio.
+wm.rule({ bundleId = "io.mpv", assignToWorkspace = "9", layout = "float" })
+wm.rule({ appNameSubstring = "mpv", assignToWorkspace = "9", layout = "float" })
+wm.rule({ bundleId = "com.colliderli.iina", assignToWorkspace = "9", layout = "tile", initialContainerPrimarySpan = 1.0 })
+wm.rule({ bundleId = "org.videolan.vlc", assignToWorkspace = "9", layout = "tile", initialContainerPrimarySpan = 1.0 })
+wm.rule({ bundleId = "com.apple.QuickTimePlayerX", assignToWorkspace = "9", layout = "tile", initialContainerPrimarySpan = 1.0 })
+wm.rule({ bundleId = "com.apple.Preview", assignToWorkspace = "9", layout = "tile", initialContainerPrimarySpan = 1.0 })
+wm.rule({ bundleId = "com.apple.Photos", assignToWorkspace = "9", layout = "tile", initialContainerPrimarySpan = 1.0 })
+wm.rule({ bundleId = "com.adobe.LightroomClassicCC7", assignToWorkspace = "9", layout = "tile", initialContainerPrimarySpan = 1.0 })
+wm.rule({ bundleId = "com.adobe.Photoshop", assignToWorkspace = "9", layout = "tile", initialContainerPrimarySpan = 1.0 })
+wm.rule({ bundleId = "com.xnview.XnViewMP", assignToWorkspace = "9", layout = "tile", initialContainerPrimarySpan = 1.0 })
+
+-- Utility dialogs float cleanly
+wm.rule({ bundleId = "com.apple.systempreferences", layout = "float" })
+wm.rule({ bundleId = "com.apple.calculator", layout = "float" })
+wm.rule({ bundleId = "com.apple.ActivityMonitor", layout = "float" })
+wm.rule({ bundleId = "com.apple.archiveutility", layout = "float" })
+
+--------------------------------------------------------------------------------
+-- 2. In-Process MRU Workspace History & Auto-Return on Last Window Close
+--    (Zero external daemon process; replaces hypr-watch-window)
+--------------------------------------------------------------------------------
+local MAX_HISTORY = 20
+local wsHistory: { string } = {}
+local lastLaunchAt: { [string]: number } = {}
+local lastBarWindowId: string? = nil
+local desiredBarBlank: boolean = false
+local vivaldiWorkerStarted: boolean = false
+local VIVALDI_FS_HOST = "/Users/andy/.local/bin/vivaldi-fs-host"
+local WS_READS: { ConfigRead } = { "workspaces", "windows", "workspaceBar", "shell", "focusTarget", "marks", "details" }
+
+local function ensureVivaldiWorker()
+    if vivaldiWorkerStarted then
+        return
+    end
+    vivaldiWorkerStarted = true
+    wm.launch({ "/bin/sh", "-c", "pgrep -x vivaldi-ui-worker >/dev/null 2>&1 || nohup /Users/andy/.local/bin/vivaldi-ui-worker >/dev/null 2>&1 </dev/null &" })
+end
+
+local function hasMark(marks: { ConfigMarkRow }?, name: string): boolean
+    if not marks then
+        return false
+    end
+    for _, m in marks do
+        if m.name == name then
+            return true
+        end
+    end
+    return false
+end
+
+local function isVivaldiImmersive(w: ConfigWindowRow?, marks: { ConfigMarkRow }?): boolean
+    if not w or w.bundleId ~= "com.vivaldi.Vivaldi" then
+        return false
+    end
+    return hasMark(marks, "vivaldi-fs")
+end
+
+local MEDIA_VIEWER_BUNDLES: { [string]: boolean } = {
+    ["io.mpv"] = true,
+    ["com.colliderli.iina"] = true,
+    ["org.videolan.vlc"] = true,
+    ["com.apple.QuickTimePlayerX"] = true,
+    ["com.apple.Preview"] = true,
+    ["com.apple.Photos"] = true,
+    ["com.xnview.XnViewMP"] = true,
+}
+
+local function isMpvWindow(w: ConfigWindowRow?): boolean
+    if not w then
+        return false
+    end
+    if w.bundleId == "io.mpv" then
+        return true
+    end
+    local appName = string.lower(w.app or "")
+    if appName == "mpv" or string.find(appName, "mpv", 1, true) ~= nil then
+        return true
+    end
+    local title = string.lower(w.title or "")
+    return string.sub(title, -6) == " - mpv"
+end
+
+local function isMediaViewerWindow(w: ConfigWindowRow?): boolean
+    if not w then
+        return false
+    end
+    if w.bundleId and MEDIA_VIEWER_BUNDLES[w.bundleId] then
+        return true
+    end
+    return isMpvWindow(w)
+end
+
+local function findWindowById(windows: { ConfigWindowRow }?, id: string?): ConfigWindowRow?
+    if not windows or not id then
+        return nil
+    end
+    for _, w in windows do
+        if w.id == id then
+            return w
+        end
+    end
+    return nil
+end
+
+local function findFocusedWindow(
+    windows: { ConfigWindowRow }?,
+    focusTarget: ConfigFocusTarget?
+): ConfigWindowRow?
+    if focusTarget and focusTarget.id then
+        return findWindowById(windows, focusTarget.id)
+    end
+    return nil
+end
+
+-- Switch OmniWM Top Bar between "default" (normal widgets) and "blank" (solid #000000 notch bar
+-- with zero widgets, keeping OmniWM's overlappingMenuBar active so macOS native menu bar stays hidden).
+local function setTopBarBlank(shell: ConfigShellReport?, wb: ConfigWorkspaceBar?, wantBlank: boolean, forceLaunch: boolean?)
+    if wb and wb.displays and #wb.displays > 0 and not wb.displays[1].visible then
+        wm.dispatch(cmd.toggleWorkspaceBar())
+    end
+    local curProfile = shell and shell.profile or nil
+    local targetProfile = if wantBlank then "blank" else "default"
+    local changed = (desiredBarBlank ~= wantBlank)
+    if not forceLaunch and not changed and (curProfile == nil or curProfile == targetProfile) then
+        return
+    end
+    desiredBarBlank = wantBlank
+    if forceLaunch or changed or curProfile ~= targetProfile then
+        wm.launch({ "/opt/homebrew/bin/omniwmctl", "shell", "profile", targetProfile })
+    end
+end
+
+local function syncTopBarForWindow(
+    w: ConfigWindowRow?,
+    shell: ConfigShellReport?,
+    wb: ConfigWorkspaceBar?,
+    force: boolean,
+    marks: { ConfigMarkRow }?
+)
+    local winId = w and w.id or nil
+    local shouldBlank = false
+    if w then
+        if isMediaViewerWindow(w) or isVivaldiImmersive(w, marks) then
+            shouldBlank = true
+        elseif w.fullscreen == "native" or w.layoutReason == "native-fullscreen" then
+            shouldBlank = true
+        end
+    end
+
+    if shouldBlank then
+        lastBarWindowId = winId
+        setTopBarBlank(shell, wb, true)
+    elseif force or winId ~= lastBarWindowId then
+        lastBarWindowId = winId
+        setTopBarBlank(shell, wb, false)
+    end
+end
+
+local function recordWorkspace(wsName: string?)
+    if not wsName or wsName == "" then
+        return
+    end
+    if wsHistory[1] == wsName then
+        return
+    end
+    local nextHist: { string } = { wsName }
+    for _, existing in wsHistory do
+        if existing ~= wsName then
+            table.insert(nextHist, existing)
+            if #nextHist >= MAX_HISTORY then
+                break
+            end
+        end
+    end
+    wsHistory = nextHist
+end
+
+local function findWorkspace(workspaces: { ConfigWorkspaceRow }?, targetName: string): ConfigWorkspaceRow?
+    if not workspaces then
+        return nil
+    end
+    for _, ws in workspaces do
+        if ws.name == targetName or ws.id == targetName or ws.displayName == targetName then
+            return ws
+        end
+    end
+    return nil
+end
+
+local function windowBelongsToWorkspace(
+    w: ConfigWindowRow,
+    wsName: string,
+    ws: ConfigWorkspaceRow?
+): boolean
+    if w.scratchpad then
+        return false
+    end
+    if w.workspace == wsName then
+        return true
+    end
+    if ws then
+        if w.workspace == ws.id or w.workspace == ws.name or (ws.displayName and w.workspace == ws.displayName) then
+            return true
+        end
+    end
+    return false
+end
+
+local function countWindowsOnWorkspace(
+    wsName: string,
+    workspaces: { ConfigWorkspaceRow }?,
+    windows: { ConfigWindowRow }?
+): number
+    local ws = findWorkspace(workspaces, wsName)
+    local countFromWindows = 0
+    if windows then
+        for _, w in windows do
+            if windowBelongsToWorkspace(w, wsName, ws) then
+                countFromWindows += 1
+            end
+        end
+    end
+
+    local countFromMeta = 0
+    if ws and ws.windowCounts then
+        countFromMeta = (ws.windowCounts.tiled or 0) + (ws.windowCounts.floating or 0)
+    end
+
+    return if countFromWindows > countFromMeta then countFromWindows else countFromMeta
+end
+
+local function isYaziWindow(w: ConfigWindowRow): boolean
+    if w.bundleId ~= "com.mitchellh.ghostty" then
+        return false
+    end
+    local title = string.lower(w.title or "")
+    return string.find(title, "yazi", 1, true) ~= nil
+end
+
+local function findExistingAppWindowForWorkspace(
+    wsNum: string,
+    windows: { ConfigWindowRow }?
+): ConfigWindowRow?
+    if not windows then
+        return nil
+    end
+    for _, w in windows do
+        if not w.scratchpad then
+            if wsNum == "1" and (w.bundleId == "com.vivaldi.Vivaldi" or w.bundleId == "com.google.Chrome") then
+                return w
+            elseif wsNum == "2" and w.bundleId == "com.mitchellh.ghostty" and not isYaziWindow(w) then
+                return w
+            elseif wsNum == "3" and isYaziWindow(w) then
+                return w
+            elseif wsNum == "4" and w.bundleId == "com.google.antigravity" then
+                return w
+            end
+        end
+    end
+    return nil
+end
+
+local function findFocusedWorkspace(workspaces: { ConfigWorkspaceRow }?): ConfigWorkspaceRow?
+    if not workspaces then
+        return nil
+    end
+    for _, ws in workspaces do
+        if ws.focused or ws.current then
+            return ws
+        end
+    end
+    return nil
+end
+
+local function findPrevNonEmptyWorkspace(
+    curName: string?,
+    workspaces: { ConfigWorkspaceRow }?,
+    windows: { ConfigWindowRow }?
+): string?
+    if not workspaces then
+        return nil
+    end
+    local nonEmpty: { [string]: boolean } = {}
+    for _, ws in workspaces do
+        if countWindowsOnWorkspace(ws.name, workspaces, windows) > 0 then
+            nonEmpty[ws.name] = true
+        end
+    end
+
+    for _, candidate in wsHistory do
+        if candidate ~= curName and nonEmpty[candidate] then
+            return candidate
+        end
+    end
+
+    for _, ws in workspaces do
+        if ws.name ~= curName and nonEmpty[ws.name] then
+            return ws.name
+        end
+    end
+
+    return nil
+end
+
+wm.on("workspace.active", function(e: ConfigWorkspaceEvent)
+    recordWorkspace(e.name)
+    local focused = findFocusedWindow(e.windows, e.focusTarget)
+    if focused and e.name and focused.workspace == e.name then
+        syncTopBarForWindow(focused, e.shell, e.workspaceBar, false, e.marks)
+    elseif e.name and countWindowsOnWorkspace(e.name, e.workspaces, e.windows) == 0 then
+        syncTopBarForWindow(nil, e.shell, e.workspaceBar, true, e.marks)
+    end
+end, { reads = WS_READS })
+
+wm.timer({ afterSeconds = 1 }, ensureVivaldiWorker)
+
+wm.on("window.active", function(e: ConfigWindowEvent)
+    ensureVivaldiWorker()
+    local w = findWindowById(e.windows, e.id) or findFocusedWindow(e.windows, e.focusTarget)
+    syncTopBarForWindow(w, e.shell, e.workspaceBar, false, e.marks)
+end, { reads = WS_READS })
+
+wm.on("window.fullscreen", function(e: ConfigWindowFullscreen)
+    local w = findWindowById(e.windows, e.id) or findFocusedWindow(e.windows, e.focusTarget)
+    if (w and w.bundleId == "com.vivaldi.Vivaldi") or e.bundleId == "com.vivaldi.Vivaldi" then
+        wm.launch({ VIVALDI_FS_HOST, "--invalidate" })
+    end
+    lastBarWindowId = e.id
+    if e.fullscreen then
+        setTopBarBlank(e.shell, e.workspaceBar, true, false)
+    else
+        local keepBlank = isMediaViewerWindow(w) or isVivaldiImmersive(w, e.marks)
+        setTopBarBlank(e.shell, e.workspaceBar, keepBlank, true)
+    end
+end, { reads = WS_READS })
+
+-- Auto-route & follow media viewers (mpv / Preview / Photos / QuickTime) to WS 9 (Viewer) + pitch-black Top Bar
+wm.on("window.open", function(e: ConfigWindowEdge)
+    local w = findWindowById(e.windows, e.id)
+    if not isMediaViewerWindow(w) then
+        return
+    end
+    local cur = findFocusedWorkspace(e.workspaces)
+    if cur and cur.name ~= "9" then
+        recordWorkspace(cur.name)
+    end
+    if w and w.workspace ~= "9" then
+        wm.dispatch("window", "move-to-workspace", e.id, "9")
+    end
+    wm.dispatch(cmd.switchWorkspace("9"))
+    wm.dispatch("window", "focus", e.id)
+    lastBarWindowId = e.id
+    setTopBarBlank(e.shell, e.workspaceBar, true)
+end, { reads = WS_READS })
+
+-- Auto-jump to previous non-empty workspace when closing the last window of active WS
+-- (Applies to WS 2 as well on MacBook Air so Ghostty isn't force-relaunched unnecessarily)
+wm.on("window.close", function(e: ConfigWindowEdge)
+    if e.bundleId == "com.vivaldi.Vivaldi" then
+        wm.launch({ VIVALDI_FS_HOST, "--reset" })
+    end
+    local cur = findFocusedWorkspace(e.workspaces)
+    if not cur then
+        return
+    end
+    if e.workspaceName and e.workspaceName ~= cur.name then
+        return
+    end
+    if countWindowsOnWorkspace(cur.name, e.workspaces, e.windows) == 0 then
+        local target = findPrevNonEmptyWorkspace(cur.name, e.workspaces, e.windows)
+        if target then
+            wm.dispatch(cmd.switchWorkspace(target))
+        end
+    end
+end, { reads = WS_READS })
+
+--------------------------------------------------------------------------------
+-- 3. Smart Workspace Switching (Never duplicates already-open WS 1-4 apps)
+--------------------------------------------------------------------------------
+local function autoLaunchForWorkspace(wsNum: string)
+    local now = os.clock()
+    if lastLaunchAt[wsNum] and (now - lastLaunchAt[wsNum]) < 2.5 then
+        return
+    end
+    lastLaunchAt[wsNum] = now
+
+    if wsNum == "1" then
+        wm.openApp("com.vivaldi.Vivaldi")
+    elseif wsNum == "2" then
+        wm.launch({ "/usr/bin/open", "-na", "Ghostty" })
+    elseif wsNum == "3" then
+        wm.launch({ "/usr/bin/open", "-na", "Ghostty", "--args", "-e", "/opt/homebrew/bin/yazi" })
+    elseif wsNum == "4" then
+        wm.openApp("com.google.antigravity")
+    end
+end
+
+-- MRU previous non-empty workspace (used by Left Command tap, Tab + '-', and Tab + <current WS> back-and-forth)
+local function switchPrevNonEmpty(ctx: ConfigContext)
+    local cur = findFocusedWorkspace(ctx.workspaces)
+    local curName = cur and cur.name or nil
+    if curName then
+        recordWorkspace(curName)
+    end
+    local target = findPrevNonEmptyWorkspace(curName, ctx.workspaces, ctx.windows)
+    if target then
+        wm.dispatch(cmd.switchWorkspace(target))
+    else
+        wm.dispatch(cmd.switchWorkspace("back-and-forth"))
+    end
+end
+
+for i = 1, 9 do
+    local wsNum = tostring(i)
+
+    -- Tab + 1..9 -> switch workspace (pressing current WS again triggers MRU back-and-forth!)
+    wm.keymap.set(MOD .. wsNum, function(ctx: ConfigContext)
+        local cur = findFocusedWorkspace(ctx.workspaces)
+        if cur and cur.name == wsNum then
+            switchPrevNonEmpty(ctx)
+            return
+        end
+        if cur then
+            recordWorkspace(cur.name)
+        end
+        wm.dispatch(cmd.switchWorkspace(wsNum))
+        if countWindowsOnWorkspace(wsNum, ctx.workspaces, ctx.windows) == 0 then
+            local existing = findExistingAppWindowForWorkspace(wsNum, ctx.windows)
+            if existing then
+                wm.dispatch("window", "move-to-workspace", existing.id, wsNum)
+                wm.dispatch("window", "focus", existing.id)
+            else
+                autoLaunchForWorkspace(wsNum)
+            end
+        end
+    end, { reads = WS_READS, label = "Workspace " .. wsNum })
+
+    -- Tab + Shift + 1..9 -> move focused window to workspace
+    wm.keymap.set(MOD_SHIFT .. wsNum, cmd.moveToWorkspace(wsNum), { label = "Move to Workspace " .. wsNum })
+end
+
+wm.keymap.set(MOD .. "Minus", switchPrevNonEmpty, { reads = WS_READS, label = "Previous Non-Empty Workspace" })
+
+--------------------------------------------------------------------------------
+-- 4. Focus, Move, Layout, Fullscreen, Overview, Quake & Scratchpad
+--------------------------------------------------------------------------------
+-- Focus (outside Ghostty/MacVim; Ghostty/MacVim send Left Option+hjkl to Vim/tmux first)
+wm.keymap.set(MOD .. "H", cmd.focus("left"), { label = "Focus Left" })
+wm.keymap.set(MOD .. "J", cmd.focus("down"), { label = "Focus Down" })
+wm.keymap.set(MOD .. "K", cmd.focus("up"), { label = "Focus Up" })
+wm.keymap.set(MOD .. "L", cmd.focus("right"), { label = "Focus Right" })
+
+-- Move window/column
+wm.keymap.set(MOD_SHIFT .. "H", cmd.move("left"), { label = "Move Left" })
+wm.keymap.set(MOD_SHIFT .. "J", cmd.move("down"), { label = "Move Down" })
+wm.keymap.set(MOD_SHIFT .. "K", cmd.move("up"), { label = "Move Up" })
+wm.keymap.set(MOD_SHIFT .. "L", cmd.move("right"), { label = "Move Right" })
+
+-- Cycle windows within active workspace (Tab + d / Tab + Shift + d)
+wm.keymap.set(MOD .. "D", cmd.focus("right"), { label = "Cycle Window Next" })
+wm.keymap.set(MOD_SHIFT .. "D", cmd.focus("left"), { label = "Cycle Window Prev" })
+
+-- Column Tabbed Stack (Tab + s), Dwindle Toggle Split / Niri 100%↔50% (Tab + a), Instant 100% (Tab + =)
+wm.keymap.set(MOD .. "S", cmd.toggleColumnTabbed(), { label = "Toggle Column Tabbed" })
+wm.keymap.set(MOD .. "A", function(ctx: ConfigContext)
+    local cur = findFocusedWorkspace(ctx.workspaces)
+    if cur and cur.layout == "dwindle" then
+        wm.dispatch(cmd.toggleSplit())
+    else
+        wm.dispatch(cmd.cycleSize("forward"))
+    end
+end, { reads = { "workspaces", "details" }, label = "Toggle Split (Dwindle) / Cycle Width (Niri)" })
+wm.keymap.set(MOD .. "Equal", cmd.toggleContainerFullPrimarySpan(), { label = "Toggle Full Width" })
+
+-- Width Resize (Tab + Ctrl + h / l mapped via LeftBracket / RightBracket for clean repeat)
+wm.keymap.set(MOD .. "LeftBracket", cmd.resize("horizontal", "shrink"), { repeatWhileHeld = true, label = "Shrink Width" })
+wm.keymap.set(MOD .. "RightBracket", cmd.resize("horizontal", "grow"), { repeatWhileHeld = true, label = "Grow Width" })
+
+-- Right Cmd + f -> macOS native Fullscreen Space (direct AXFullScreen toggle on frontmost app;
+-- works reliably both entering from an OmniWM WS and exiting back from a native Fullscreen Space)
+wm.keymap.set(MOD .. "F", wm.act.launch({ VIVALDI_FS_HOST, "--to-native-fs" }), { label = "Toggle macOS Native Fullscreen" })
+wm.keymap.set(MOD_SHIFT .. "Space", cmd.toggleFocusedWindowFloating(), { label = "Toggle Floating" })
+wm.keymap.set(MOD .. "Space", cmd.toggleFloatingFocus(), { label = "Toggle Floating Focus" })
+wm.keymap.set(MOD .. "Grave", cmd.closeFocusedWindow(), { label = "Close Focused Window" })
+
+-- New Ghostty Terminal (Tab + Return)
+wm.keymap.set(MOD .. "Return", wm.act.launch({ "/usr/bin/open", "-na", "Ghostty" }), { label = "New Ghostty Terminal" })
+
+-- Overview (Tab + o), Quake Terminal (Tab + n), Scratchpad Slot 1 (Tab + / & Tab + Shift + /)
+wm.keymap.set(MOD .. "O", cmd.toggleOverview(), { label = "Toggle Overview" })
+wm.keymap.set(MOD .. "N", cmd.toggleQuakeTerminal(), { label = "Toggle Quake Terminal" })
+wm.keymap.set(MOD .. "Slash", cmd.scratchpad("toggle", 1), { label = "Toggle Scratchpad 1" })
+wm.keymap.set(MOD_SHIFT .. "Slash", cmd.scratchpad("assign", 1), { label = "Assign to Scratchpad 1" })
+
+-- Native macOS Menu Bar access:
+--   Tab + m       -> fuzzy-search current app's macOS menus (Command Palette menu mode)
+--   Tab + Shift+m -> popup current app's macOS menu bar at cursor (Menu Anywhere)
+--   Tab + b       -> toggle OmniWM Top Bar (hiding OmniWM bar immediately exposes macOS native menu bar)
+wm.keymap.set(MOD .. "M", cmd.openCommandPalette("menu"), { label = "Search App Menus" })
+wm.keymap.set(MOD_SHIFT .. "M", cmd.openMenuAnywhere(), { label = "Open Menu Anywhere" })
+wm.keymap.set(MOD .. "B", function(ctx: ConfigContext)
+    local w = findFocusedWindow(ctx.windows, ctx.focusTarget)
+    lastBarWindowId = w and w.id or nil
+    wm.dispatch(cmd.toggleWorkspaceBar())
+end, { reads = WS_READS, label = "Toggle OmniWM Top Bar / Reveal macOS Menu Bar" })
+
+-- Exported Flex commands for OmniShell widgets (work reliably even with Always Hide native menu bar)
+wm.command("clear-all-notifications", function()
+    wm.launch({ VIVALDI_FS_HOST, "--clear-notifications" })
+end)
+wm.command("open-native-notifications", function()
+    wm.launch({ VIVALDI_FS_HOST, "--toggle-notifications" })
+end)

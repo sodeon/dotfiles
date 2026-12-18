@@ -1,0 +1,130 @@
+#:schema https://yazi-rs.github.io/schemas/keymap.json
+
+[mgr]
+prepend_keymap = [
+	# Navigation: `l` enters dir or opens file (like Ranger)
+	{ on = "l",       run = "plugin smart-enter", desc = "Enter directory or open file" },
+	{ on = "<Right>", run = "plugin smart-enter", desc = "Enter directory or open file" },
+
+	# Tabs (ported from Ranger rc.conf: <Tab>/<S-Tab> switch tabs)
+	{ on = "t",          run = "tab_create --current",     desc = "New tab in CWD" },
+	{ on = "<C-n>",      run = "tab_create --current",     desc = "New tab in CWD" },
+	{ on = [ "g", "n" ], run = "tab_create --current",     desc = "New tab in CWD" },
+	{ on = "<C-w>",      run = "close",                    desc = "Close current tab" },
+	{ on = [ "g", "c" ], run = "close",                    desc = "Close current tab" },
+	{ on = "<Tab>",      run = "tab_switch 1 --relative",  desc = "Next tab" },
+	{ on = "<S-Tab>",    run = "tab_switch -1 --relative", desc = "Previous tab" },
+	{ on = "<A-q>",      run = "tab_switch -1 --relative", desc = "Previous tab" },
+	{ on = "<A-w>",      run = "tab_switch 1 --relative",  desc = "Next tab" },
+
+	# Spotter / Info popup (like macOS Cmd+I / Ranger `i` inspect; frees <Tab> for tabs)
+	{ on = "i",          run = "spot",                     desc = "Spot / inspect hovered file" },
+	{ on = [ "g", "t" ], run = "tab_switch 1 --relative",  desc = "Next tab" },
+	{ on = [ "g", "T" ], run = "tab_switch -1 --relative", desc = "Previous tab" },
+	{ on = "<A-1>",      run = "tab_switch 0",             desc = "Tab 1" },
+	{ on = "<A-2>",      run = "tab_switch 1",             desc = "Tab 2" },
+	{ on = "<A-3>",      run = "tab_switch 2",             desc = "Tab 3" },
+	{ on = "<A-4>",      run = "tab_switch 3",             desc = "Tab 4" },
+	{ on = "<A-5>",      run = "tab_switch 4",             desc = "Tab 5" },
+	{ on = "<A-6>",      run = "tab_switch 5",             desc = "Tab 6" },
+	{ on = "<A-7>",      run = "tab_switch 6",             desc = "Tab 7" },
+	{ on = "<A-8>",      run = "tab_switch 7",             desc = "Tab 8" },
+	{ on = "<A-9>",      run = "tab_switch 8",             desc = "Tab 9" },
+	{ on = "W",          run = "tab_swap 1",               desc = "Shift tab right" },
+	{ on = "<A-r>",      run = "tab_swap 1",               desc = "Shift tab right" },
+
+	# Bookmarks (yamb: persistent single-key + fzf bookmarks)
+	{ on = "m",          run = "plugin yamb -- save",          desc = "Save bookmark (hovered)" },
+	{ on = "'",          run = "plugin yamb -- jump_by_key",   desc = "Jump bookmark by key" },
+	{ on = "`",          run = "plugin yamb -- jump_by_fzf",   desc = "Jump bookmark via fzf" },
+	{ on = [ "u", "m" ], run = "plugin yamb -- delete_by_key", desc = "Delete bookmark by key" },
+	{ on = [ "u", "M" ], run = "plugin yamb -- delete_by_fzf", desc = "Delete bookmark via fzf" },
+
+	# Linemode (moved from Yazi's `m*` to Ranger's `M*` so `m` is free for bookmarks)
+	{ on = [ "M", "s" ], run = "linemode size",        desc = "Linemode: size" },
+	{ on = [ "M", "m" ], run = "linemode mtime",       desc = "Linemode: mtime" },
+	{ on = [ "M", "b" ], run = "linemode btime",       desc = "Linemode: btime" },
+	{ on = [ "M", "p" ], run = "linemode permissions", desc = "Linemode: permissions" },
+	{ on = [ "M", "o" ], run = "linemode owner",       desc = "Linemode: owner" },
+	{ on = [ "M", "n" ], run = "linemode none",        desc = "Linemode: none" },
+	{ on = [ "M", "f" ], run = "linemode none",        desc = "Linemode: filename only" },
+
+	# Custom Opener Chords (macOS port of Ranger/Ubuntu `o*`)
+	# Note: single-key open is <Enter> / l; interactive open_with is O
+	{ on = [ "o", "o" ], run = 'shell --orphan "open %s"',                           desc = "Open with default app" },
+	{ on = [ "o", "g" ], run = 'shell --orphan "mvim %s"',                           desc = "Open with MacVim" },
+	{ on = [ "o", "q" ], run = 'shell --orphan "qlmanage -p %s1 >/dev/null 2>&1"',   desc = "Quick Look preview" },
+	{ on = [ "o", "m" ], run = 'shell --orphan "mpv-slog3 %s"',                      desc = "Open with mpv-slog3" },
+	{ on = [ "o", "i" ], run = 'shell --orphan "mpv-ilog %s"',                       desc = "Open with mpv-ilog" },
+	{ on = [ "o", "O" ], run = "open --interactive",                                 desc = "Open interactively" },
+
+	# macOS-specific workflow extras
+	{ on = "!", run = 'shell "$SHELL" --block', desc = "Open shell here (same window)" },
+	{ on = "Y", run = [
+		'''shell 'osascript -l JavaScript -e "ObjC.import(\"AppKit\"); function run(a){const pb=\$.NSPasteboard.generalPasteboard; pb.clearContents; pb.writeObjects(\$(a.map(p=>\$.NSURL.fileURLWithPath(p))));}" -- %s' ''',
+		"yank",
+	], desc = "Copy file(s) to macOS clipboard & yank" },
+	{ on = "R", run = 'shell --orphan "open -R %s1"', desc = "Reveal in Finder" },
+
+	# Rename / Bulk Rename / Chmod / Selection (Ranger habits + Yazi native)
+	{ on = "<F2>",       run = "rename --cursor=before_ext", desc = "Rename before extension" },
+	{ on = [ "c", "w" ], run = "rename --empty=all",         desc = "Rename (clear name)" },
+	{ on = "A",          run = "rename --cursor=end",        desc = "Rename at end" },
+	{ on = "I",          run = "rename --cursor=start",      desc = "Rename at start" },
+	{ on = "V",          run = "bulk_rename",                desc = "Bulk rename in editor" },
+	{ on = "=",          run = "plugin chmod",               desc = "Chmod selected files" },
+	{ on = "<C-v>",      run = "visual_mode",                desc = "Visual selection mode" },
+	{ on = [ "u", "v" ], run = "escape --select",            desc = "Clear selection" },
+	{ on = "<C-h>",      run = "hidden toggle",              desc = "Toggle hidden files" },
+
+	# Fuzzy jump (F = fzf, Z = zoxide — keeps `z*` free for Ranger toggles)
+	{ on = "F",     run = "plugin fzf",    desc = "Jump to file/dir via fzf" },
+	{ on = "<C-t>", run = "plugin fzf",    desc = "Jump to file/dir via fzf" },
+	{ on = "Z",     run = "plugin zoxide", desc = "Jump to dir via zoxide" },
+
+	# Ranger-style `z*` Toggles (sort, linemode, panes, previews, flat-depth search)
+	{ on = [ "z", "l" ], run = "plugin ranger-toggles -- linemode",           desc = "Toggle linemode (size <-> mtime)" },
+	{ on = [ "z", "o" ], run = "plugin ranger-toggles -- sort-name",          desc = "Toggle sort (mtime <-> alphabetical)" },
+	{ on = [ "z", "z" ], run = "plugin ranger-toggles -- sort-natural",       desc = "Toggle sort (mtime <-> natural)" },
+	{ on = [ "z", "Z" ], run = "plugin ranger-toggles -- sort-natural-mtime", desc = "Toggle sort+linemode (mtime <-> natural)" },
+	{ on = [ "z", "h" ], run = "hidden toggle",                               desc = "Toggle hidden files" },
+	{ on = [ "z", "p" ], run = "plugin toggle-pane min-preview",              desc = "Show/hide preview pane" },
+	{ on = [ "z", "v" ], run = "plugin toggle-pane min-preview",              desc = "Toggle preview pane (reveal long filenames)" },
+	{ on = [ "z", "P" ], run = "plugin toggle-pane max-preview",              desc = "Maximize/restore preview pane" },
+	{ on = [ "z", "a" ], run = "plugin toggle-pane min-parent",               desc = "Toggle 2-pane [0,3,4] <-> 3-pane [1,3,4]" },
+	{ on = [ "z", "i" ], run = "plugin mediainfo -- toggle-preview",          desc = "Toggle media image preview" },
+	{ on = [ "z", "m" ], run = "plugin mediainfo -- toggle-metadata",         desc = "Toggle media metadata text" },
+	{ on = [ "z", "f" ], run = "filter --smart",                              desc = "Filter files in CWD" },
+	{ on = [ "z", "t" ], run = "search --via=fd --args='--max-depth 2'",      desc = "Flat search (depth 2 via fd)" },
+
+	# Sorting (aligned with Ranger: lowercase m/b/s = newest/largest first, ,r = reverse, ,z = random)
+	{ on = [ ",", "m" ], run = [ "sort mtime --reverse=yes", "linemode mtime" ], desc = "Sort by mtime (newest first)" },
+	{ on = [ ",", "M" ], run = [ "sort mtime --reverse=no",  "linemode mtime" ], desc = "Sort by mtime (oldest first)" },
+	{ on = [ ",", "b" ], run = [ "sort btime --reverse=yes", "linemode btime" ], desc = "Sort by btime (newest first)" },
+	{ on = [ ",", "B" ], run = [ "sort btime --reverse=no",  "linemode btime" ], desc = "Sort by btime (oldest first)" },
+	{ on = [ ",", "s" ], run = [ "sort size --reverse=yes",  "linemode size" ],  desc = "Sort by size (largest first)" },
+	{ on = [ ",", "S" ], run = [ "sort size --reverse=no",   "linemode size" ],  desc = "Sort by size (smallest first)" },
+	{ on = [ ",", "r" ], run = "plugin ranger-toggles -- sort-reverse",          desc = "Reverse current sort order" },
+	{ on = [ ",", "z" ], run = "sort random --reverse=no",                       desc = "Sort randomly" },
+
+	# Goto shortcuts (macOS parity + Yazi Trash VFS)
+	{ on = [ "g", "A" ], run = "cd /Applications", desc = "Go to /Applications" },
+	{ on = [ "g", "C" ], run = "cd ~/.config",     desc = "Go to ~/.config" },
+	{ on = [ "g", "e" ], run = "cd /etc",          desc = "Go to /etc" },
+	{ on = [ "g", "u" ], run = "cd /usr",          desc = "Go to /usr" },
+	{ on = [ "g", "M" ], run = "cd /Volumes",      desc = "Go to /Volumes" },
+	{ on = [ "g", "p" ], run = "cd /tmp",          desc = "Go to /tmp" },
+	{ on = [ "g", "r" ], run = "cd /",             desc = "Go to /" },
+	{ on = [ "g", "x" ], run = "plugin trash",     desc = "Go to trash bin" },
+]
+
+[tasks]
+prepend_keymap = [
+	{ on = "q", run = "close", desc = "Close task manager" },
+]
+
+[spot]
+prepend_keymap = [
+	{ on = "i", run = "close", desc = "Close spotter" },
+	{ on = "q", run = "close", desc = "Close spotter" },
+]

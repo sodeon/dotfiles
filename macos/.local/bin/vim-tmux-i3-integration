@@ -1,0 +1,85 @@
+#!/bin/bash -ue
+# Tmux / Vim / OmniWM seamless focus, move, and resize integration for macOS
+# Filename kept as vim-tmux-i3-integration for direct compatibility with ~/.vim/plug/vim-i3-integration & ~/.tmux.conf
+# When OmniWM is not running (Default workflow), safely falls back to pure tmux pane switching.
+
+OMNI_SOCK="${OMNIWM_SOCKET:-$HOME/Library/Application Support/com.barut.OmniWM/ipc.sock}"
+OMNI_CTL="/opt/homebrew/bin/omniwmctl"
+
+omni_ready() {
+    [[ -S "$OMNI_SOCK" && -x "$OMNI_CTL" ]]
+}
+
+pane_at() {
+    local edge="$1"
+    tmux display-message -p "#{pane_at_${edge}}"
+}
+
+exists_another_pane_in_direction() {
+    case "$1" in
+        left)  [[ "$(pane_at left)"   == "0" ]] ;;
+        right) [[ "$(pane_at right)"  == "0" ]] ;;
+        up)    [[ "$(pane_at top)"    == "0" ]] ;;
+        down)  [[ "$(pane_at bottom)" == "0" ]] ;;
+        *)     return 1 ;;
+    esac
+}
+
+pane_can_resize() {
+    case "$*" in
+        "grow width" | "shrink width")
+            ! ([[ "$(pane_at left)" == "1" ]] && [[ "$(pane_at right)" == "1" ]])
+            ;;
+        "grow height" | "shrink height")
+            ! ([[ "$(pane_at top)" == "1" ]] && [[ "$(pane_at bottom)" == "1" ]])
+            ;;
+        *) return 1 ;;
+    esac
+}
+
+focus() {
+    local dir="$1"
+    if [[ -n "${TMUX-}" ]] && exists_another_pane_in_direction "$dir"; then
+        case "$dir" in
+            left)  tmux select-pane -L ;;
+            down)  tmux select-pane -D ;;
+            up)    tmux select-pane -U ;;
+            right) tmux select-pane -R ;;
+        esac
+    elif omni_ready; then
+        "$OMNI_CTL" command focus "$dir" >/dev/null 2>&1 || true
+    fi
+}
+
+move() {
+    local dir="$1"
+    if [[ -n "${TMUX-}" ]] && exists_another_pane_in_direction "$dir"; then
+        return 0
+    elif omni_ready; then
+        "$OMNI_CTL" command move "$dir" >/dev/null 2>&1 || true
+    fi
+}
+
+resize() {
+    if [[ -n "${TMUX-}" ]] && pane_can_resize "$@"; then
+        case "$*" in
+            "grow width")
+                [[ "$(pane_at right)" == "1" ]] && tmux resize-pane -L 10 || tmux resize-pane -R 10 ;;
+            "shrink width")
+                [[ "$(pane_at right)" == "1" ]] && tmux resize-pane -R 10 || tmux resize-pane -L 10 ;;
+            "grow height")
+                [[ "$(pane_at bottom)" == "1" ]] && tmux resize-pane -U 6 || tmux resize-pane -D 6 ;;
+            "shrink height")
+                [[ "$(pane_at bottom)" == "1" ]] && tmux resize-pane -D 6 || tmux resize-pane -U 6 ;;
+        esac
+    elif omni_ready; then
+        case "$*" in
+            "grow width")    "$OMNI_CTL" command resize horizontal grow   >/dev/null 2>&1 || true ;;
+            "shrink width")  "$OMNI_CTL" command resize horizontal shrink >/dev/null 2>&1 || true ;;
+            "grow height")   "$OMNI_CTL" command resize vertical grow     >/dev/null 2>&1 || true ;;
+            "shrink height") "$OMNI_CTL" command resize vertical shrink   >/dev/null 2>&1 || true ;;
+        esac
+    fi
+}
+
+[[ $# == 0 ]] || "$@"

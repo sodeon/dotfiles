@@ -1,0 +1,88 @@
+#:schema https://yazi-rs.github.io/schemas/theme.json
+
+# Minimal zero-distraction theme for pure-black (#000000) Ghostty terminal
+
+[mgr]
+border_symbol = " "
+border_style  = { fg = "reset" }
+
+[tabs]
+active    = { fg = "cyan", bg = "reset", bold = true }
+inactive  = { fg = "darkgray", bg = "reset" }
+sep_inner = { open = "", close = "" }
+sep_outer = { open = "", close = "" }
+
+[indicator]
+parent  = { reversed = true }
+current = { reversed = true }
+preview = {}
+padding = { open = "", close = "" }
+
+[mode]
+normal_main = { fg = "cyan", bg = "reset", bold = true }
+normal_alt  = { fg = "#b8b8b8", bg = "reset" }
+select_main = { fg = "yellow", bg = "reset", bold = true }
+select_alt  = { fg = "#b8b8b8", bg = "reset" }
+unset_main  = { fg = "red", bg = "reset", bold = true }
+unset_alt   = { fg = "#b8b8b8", bg = "reset" }
+
+[status]
+overall   = { fg = "#d0d0d0" }
+sep_left  = { open = "", close = "" }
+sep_right = { open = "", close = "" }
+
+[spot]
+title   = { fg = "green", bold = true }
+tbl_col = { fg = "cyan" }
+
+[git]
+unknown_sign   = " "
+ignored_sign   = "·"
+untracked_sign = "?"
+unstaged_sign  = "M"
+staged_sign    = "A"
+added_sign     = "+"
+deleted_sign   = "D"
+updated_sign   = "U"
+clean_sign     = " "
+
+ignored   = { fg = "darkgray" }
+untracked = { fg = "yellow" }
+unstaged  = { fg = "lightred" }
+staged    = { fg = "green" }
+added     = { fg = "green", bold = true }
+deleted   = { fg = "red", bold = true }
+updated   = { fg = "cyan" }
+
+# Instant extension-based filetype colors (so right preview pane colors files before entering)
+[filetype]
+rules = [
+	# Special & Folder (always take priority)
+	{ url = "*", is = "orphan", bg = "red" },
+	{ url = "*", is = "dummy",  bg = "red" },
+	{ url = "*/", is = "dummy", bg = "red" },
+	{ url = "*/", fg = "blue" },
+
+	# Images & Camera RAW (instant by ext + MIME fallback)
+	{ url = "*.{jpg,jpeg,png,gif,bmp,webp,avif,heic,heif,jxl,tif,tiff,svg,ico,psd,xcf,kra,arw,nef,raf,dng,cr2,cr3,orf,rw2,JPG,JPEG,PNG,GIF,BMP,WEBP,HEIC,HEIF,TIF,TIFF,ARW,NEF,RAF,DNG,CR2,CR3,ORF,RW2}", fg = "yellow" },
+	{ mime = "**/image/*", fg = "yellow" },
+
+	# Video & Audio (instant by ext + MIME fallback)
+	{ url = "*.{mp4,mkv,mov,avi,webm,flv,wmv,m4v,mpg,mpeg,ts,m2ts,mts,vob,rmvb,3gp,mp3,flac,wav,ogg,opus,m4a,aac,wma,alac,aiff,ape,wv,MP4,MKV,MOV,AVI,WEBM,TS,M2TS,MTS,VOB,MP3,FLAC,WAV,M4A}", fg = "magenta" },
+	{ mime = "**/{audio,video}/*", fg = "magenta" },
+
+	# Archives & Disk Images (instant by ext + MIME fallback)
+	{ url = "*.{zip,rar,7z,tar,gz,tgz,bz2,xz,zst,lzma,lz4,cab,deb,rpm,apk,iso,img,dmg,AppImage,ZIP,RAR,7Z,ISO}", fg = "red" },
+	{ mime = "**/application/{zip,rar,7z*,tar,gzip,xz,zstd,bzip*,lzma,compress,archive,cpio,arj,xar,ms-cab*}", fg = "red" },
+
+	# Documents (instant by ext + MIME fallback)
+	{ url = "*.{pdf,epub,djvu,cbz,cbr,doc,docx,odt,rtf,xls,xlsx,ods,ppt,pptx,odp,PDF,EPUB,DOCX,XLSX,PPTX}", fg = "cyan" },
+	{ mime = "**/application/{pdf,doc,rtf}", fg = "cyan" },
+
+	# Virtual file system & Executables
+	{ mime = "vfs/{absent,stale}", fg = "gray" },
+	{ url = "*", is = "exec", fg = "green" },
+
+	# Regular files (softer than pure #ffffff on #000000 background)
+	{ url = "*", fg = "#d0d0d0" },
+]
