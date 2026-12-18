@@ -11,7 +11,7 @@ if [[ ! -x "$KARABINER_CLI" ]]; then
 fi
 
 OMNIWM_CTL="/opt/homebrew/bin/omniwmctl"
-WM_PROFILE="OmniWM Trial"
+WM_PROFILE="OmniWM"
 PLIST_LABEL="com.andy.omniwm-autostart"
 PLIST_PATH="$HOME/Library/LaunchAgents/${PLIST_LABEL}.plist"
 

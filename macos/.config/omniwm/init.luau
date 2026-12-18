@@ -1,6 +1,6 @@
 --!strict
 -- OmniWM v0.9.5 programmatic rules, in-process MRU/auto-return lifecycle, and Left-Cmd Layer keymap
--- All key chords below are emitted by Karabiner-Elements ("OmniWM Trial" profile) for <1ms zero-fork dispatch.
+-- All key chords below are emitted by Karabiner-Elements ("OmniWM" profile) for <1ms zero-fork dispatch.
 
 local wm = omniwm
 local cmd = wm.cmd
@@ -734,8 +734,23 @@ for i = 1, 9 do
         end
     end, { reads = WS_READS, label = "Workspace " .. wsNum })
 
-    -- Left Cmd + Shift + 1..9 -> move focused window to workspace
-    wm.keymap.set(MOD_SHIFT .. wsNum, cmd.moveToWorkspace(wsNum), { label = "Move to Workspace " .. wsNum })
+    -- Left Cmd + Shift + 1..9 -> move focused window to workspace and follow it (matches Linux movetoworkspace)
+    wm.keymap.set(MOD_SHIFT .. wsNum, function(ctx: ConfigContext)
+        local cur = findFocusedWorkspace(ctx.workspaces)
+        if cur and cur.name == wsNum then
+            return
+        end
+        local focused = findFocusedWindow(ctx.windows, ctx.focusTarget)
+        if not focused then
+            return
+        end
+        if cur then
+            recordWorkspace(cur.name)
+        end
+        wm.dispatch("window", "move-to-workspace", focused.id, wsNum)
+        wm.dispatch(cmd.switchWorkspace(wsNum))
+        wm.dispatch("window", "focus", focused.id)
+    end, { reads = WS_READS, label = "Move to Workspace " .. wsNum })
 end
 
 wm.keymap.set(MOD .. "Minus", switchPrevNonEmpty, { reads = WS_READS, label = "Previous Non-Empty Workspace" })

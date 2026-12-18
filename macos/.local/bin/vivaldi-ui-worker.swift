@@ -58,6 +58,91 @@ final class VivaldiAXController {
     var cachedPid: pid_t = 0
     var cachedToggleItem: AXUIElement?
     var uiHidden = false
+    var lastFsSummary = "none"
+
+    // Live, RunLoop-independent frontmost application lookup.
+    // NSWorkspace.shared.frontmostApplication caches on the main RunLoop and goes permanently stale
+    // inside a headless accept()-blocking daemon. CGWindowListCopyWindowInfo + kAXFrontmostAttribute
+    // queries WindowServer/AX synchronously on every call (works in both OmniWM WS and Native FS Spaces).
+    func liveFrontmostApp() -> (pid: pid_t, bundleId: String)? {
+        let selfPid = getpid()
+        var candidates: [(pid: pid_t, bundleId: String, onScreen: Bool)] = []
+        var seen = Set<pid_t>()
+
+        if let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] {
+            for w in list {
+                guard let layer = w[kCGWindowLayer as String] as? Int, layer == 0,
+                      let pid = w[kCGWindowOwnerPID as String] as? pid_t,
+                      pid > 0, pid != selfPid, !seen.contains(pid) else {
+                    continue
+                }
+                let bid = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier ?? ""
+                if bid == "com.barut.OmniWM" || bid == "com.apple.dock" || bid == "com.apple.WindowManager" {
+                    continue
+                }
+                seen.insert(pid)
+                var onScreen = true
+                if let b = w[kCGWindowBounds as String] as? [String: Any],
+                   let bw = b["Width"] as? Double, let bh = b["Height"] as? Double {
+                    onScreen = (bw > 50 && bh > 50)
+                }
+                candidates.append((pid: pid, bundleId: bid, onScreen: onScreen))
+            }
+        }
+
+        for c in candidates {
+            let axApp = AXUIElementCreateApplication(c.pid)
+            var fmRef: CFTypeRef?
+            if AXUIElementCopyAttributeValue(axApp, kAXFrontmostAttribute as CFString, &fmRef) == .success,
+               (fmRef as? Bool) == true {
+                return (c.pid, c.bundleId)
+            }
+        }
+
+        if let firstVisible = candidates.first(where: { $0.onScreen }) ?? candidates.first {
+            return (firstVisible.pid, firstVisible.bundleId)
+        }
+        return nil
+    }
+
+    private func pressFullscreenMenuItem(_ axApp: AXUIElement) -> Bool {
+        var menuBarRef: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(axApp, kAXMenuBarAttribute as CFString, &menuBarRef) == .success,
+              let menuBar = menuBarRef else {
+            return false
+        }
+        var barChildrenRef: CFTypeRef?
+        AXUIElementCopyAttributeValue(menuBar as! AXUIElement, kAXChildrenAttribute as CFString, &barChildrenRef)
+        let targetMenus: Set<String> = ["View", "Window", "顯示方式", "視窗"]
+        let matchTitles: Set<String> = [
+            "enter full screen", "exit full screen", "toggle full screen",
+            "進入全螢幕", "結束全螢幕", "切換全螢幕"
+        ]
+        for barItem in (barChildrenRef as? [AXUIElement]) ?? [] {
+            var titleRef: CFTypeRef?
+            AXUIElementCopyAttributeValue(barItem, kAXTitleAttribute as CFString, &titleRef)
+            guard let barTitle = titleRef as? String, targetMenus.contains(barTitle) else { continue }
+            var subRef: CFTypeRef?
+            AXUIElementCopyAttributeValue(barItem, kAXChildrenAttribute as CFString, &subRef)
+            guard let menu = (subRef as? [AXUIElement])?.first else { continue }
+            var itemsRef: CFTypeRef?
+            AXUIElementCopyAttributeValue(menu, kAXChildrenAttribute as CFString, &itemsRef)
+            for mi in (itemsRef as? [AXUIElement]) ?? [] {
+                var miTitleRef: CFTypeRef?
+                AXUIElementCopyAttributeValue(mi, kAXTitleAttribute as CFString, &miTitleRef)
+                guard let t = (miTitleRef as? String)?.lowercased(), matchTitles.contains(t) else { continue }
+                var enRef: CFTypeRef?
+                if AXUIElementCopyAttributeValue(mi, kAXEnabledAttribute as CFString, &enRef) == .success,
+                   (enRef as? Bool) == false {
+                    continue
+                }
+                if AXUIElementPerformAction(mi, kAXPressAction as CFString) == .success {
+                    return true
+                }
+            }
+        }
+        return false
+    }
 
     func invalidateCache() {
         cachedPid = 0
@@ -226,15 +311,22 @@ final class VivaldiAXController {
     }
 
     func toNativeFullscreen() {
-        guard let front = NSWorkspace.shared.frontmostApplication else { return }
-        let isVivaldi = (front.bundleIdentifier == "com.vivaldi.Vivaldi")
+        guard let front = liveFrontmostApp() else {
+            lastFsSummary = "no-front"
+            return
+        }
+        let isVivaldi = (front.bundleId == "com.vivaldi.Vivaldi")
         if isVivaldi && isUIHidden() {
             exit(sendKey: true)
+            for _ in 0..<16 {
+                usleep(25_000)
+                if !isUIHidden() { break }
+            }
             usleep(80_000)
         }
         invalidateCache()
 
-        let axApp = AXUIElementCreateApplication(front.processIdentifier)
+        let axApp = AXUIElementCreateApplication(front.pid)
         var winRef: CFTypeRef?
         if AXUIElementCopyAttributeValue(axApp, kAXFocusedWindowAttribute as CFString, &winRef) != .success {
             if AXUIElementCopyAttributeValue(axApp, kAXMainWindowAttribute as CFString, &winRef) != .success {
@@ -250,18 +342,48 @@ final class VivaldiAXController {
             let curFs = (AXUIElementCopyAttributeValue(axWin, "AXFullScreen" as CFString, &fsRef) == .success)
                 && ((fsRef as? Bool) == true)
             let nextFs: CFBoolean = curFs ? kCFBooleanFalse : kCFBooleanTrue
-            if AXUIElementSetAttributeValue(axWin, "AXFullScreen" as CFString, nextFs) == .success {
+
+            // 1. Direct AXFullScreen write
+            var settable: DarwinBoolean = false
+            if AXUIElementIsAttributeSettable(axWin, "AXFullScreen" as CFString, &settable) == .success,
+               settable.boolValue,
+               AXUIElementSetAttributeValue(axWin, "AXFullScreen" as CFString, nextFs) == .success {
+                lastFsSummary = "ax:\(front.bundleId)(\(front.pid))->\(!curFs)"
                 return
             }
+
+            // 2. Press native AXFullScreenButton (green traffic light) if enabled
+            var btnRef: CFTypeRef?
+            if AXUIElementCopyAttributeValue(axWin, kAXFullScreenButtonAttribute as CFString, &btnRef) == .success,
+               let btn = btnRef {
+                var enRef: CFTypeRef?
+                let enabled = (AXUIElementCopyAttributeValue(btn as! AXUIElement, kAXEnabledAttribute as CFString, &enRef) != .success)
+                    || ((enRef as? Bool) != false)
+                if enabled && AXUIElementPerformAction(btn as! AXUIElement, kAXPressAction as CFString) == .success {
+                    lastFsSummary = "btn:\(front.bundleId)(\(front.pid))->\(!curFs)"
+                    return
+                }
+            }
         }
-        // Fallback for apps that don't expose writable AXFullScreen: Ctrl+Cmd+f
-        if let down = CGEvent(keyboardEventSource: nil, virtualKey: 3, keyDown: true),
-           let up = CGEvent(keyboardEventSource: nil, virtualKey: 3, keyDown: false) {
+
+        // 3. Press View/Window > Enter/Exit/Toggle Full Screen menu item
+        if pressFullscreenMenuItem(axApp) {
+            lastFsSummary = "menu:\(front.bundleId)(\(front.pid))"
+            return
+        }
+
+        // 4. Last-resort fallback: send clean Ctrl+Cmd+f directly to front.pid (private event source avoids held-modifier collisions)
+        let src = CGEventSource(stateID: .privateState)
+        if let down = CGEvent(keyboardEventSource: src, virtualKey: 3, keyDown: true),
+           let up = CGEvent(keyboardEventSource: src, virtualKey: 3, keyDown: false) {
             down.flags = [.maskControl, .maskCommand]
             up.flags = [.maskControl, .maskCommand]
-            down.post(tap: .cghidEventTap)
-            up.post(tap: .cghidEventTap)
+            down.postToPid(front.pid)
+            up.postToPid(front.pid)
+            lastFsSummary = "key:\(front.bundleId)(\(front.pid))"
+            return
         }
+        lastFsSummary = "fail:\(front.bundleId)(\(front.pid))"
     }
 
     func toggleNotifications() {
@@ -953,7 +1075,13 @@ while true {
         case "perf-once":
             reply = perfMonitor.sampleOnceSync()
         case "status":
-            reply = "trusted=\(AXIsProcessTrusted()) hidden=\(controller.isUIHidden()) nativeFs=\(controller.isVivaldiNativeFullscreen()) clears=\(controller.lastClearSummary) pid=\(getpid())\n"
+            let frontStr: String
+            if let f = controller.liveFrontmostApp() {
+                frontStr = "\(f.bundleId)(\(f.pid))"
+            } else {
+                frontStr = "none"
+            }
+            reply = "trusted=\(AXIsProcessTrusted()) hidden=\(controller.isUIHidden()) nativeFs=\(controller.isVivaldiNativeFullscreen()) front=\(frontStr) fs=\(controller.lastFsSummary) clears=\(controller.lastClearSummary) pid=\(getpid())\n"
         default:
             reply = "unknown\n"
         }

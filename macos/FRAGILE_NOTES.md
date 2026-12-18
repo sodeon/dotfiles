@@ -117,7 +117,7 @@ omniwmctl shell profile default
 - **純黑桌面背景**：改用 macOS 原生內建純黑桌布（`/System/Library/Desktop Pictures/Solid Colors/Black.png`，桌面與鎖定畫面共用）＋ `defaults write com.apple.finder CreateDesktop -bool false` 隱藏桌面圖示（0 MB RAM、零常駐遮罩行程；已淘汰原本吃 61 MB RAM 的 `desktop-blackout`）。
 - **`mpv`**：`layout = "float"` + `border=no` + `fs=no` + `geometry=100%x100%+0+0` + `f`/右鍵/雙擊切換 `blank`/`default` Top Bar；預設採用 Apple Silicon 低功耗縮放（`spline36`/`bilinear`/`deband=no`），需要高畫質去色帶時按 `D` 切換或用 `mpv --profile=hq`。
 - **`Yazi`**：`~/.config/yazi/init.lua` 標準 DDS 標題設定與官方外掛。
-- **`Karabiner-Elements`**：已定案的永久鍵位層（`Left Cmd` 完整 WM 層＋單擊 MRU、未衝突鍵保留原生 `Cmd`；`Right Cmd` 原生 macOS `Cmd`＋單擊 Caps Lock 切換輸入法；`Caps Lock` 功能鍵層且 `Caps + Left Cmd + hjkl` 優先於 WM 層；`Left Cmd + Caps` 關 App、`Right Cmd + Caps` 不關 App；已移除 `Tab` 層；Profile 名稱保留為 `"OmniWM Trial"` 以免變動現有設定）。採用 copy（`restore-dotfiles` / `backup-dotfiles`，權限 `600`）而非 symlink 以避免 Karabiner GUI 原子存檔破壞連結。
+- **`Karabiner-Elements`**：已定案的永久鍵位層（`Left Cmd` 完整 WM 層＋單擊 MRU、未衝突鍵保留原生 `Cmd`；`Right Cmd` 原生 macOS `Cmd`＋單擊 Caps Lock 切換輸入法；`Caps Lock` 功能鍵層且 `Caps + Left Cmd + hjkl` 優先於 WM 層；`Left Cmd + Caps` 關 App、`Right Cmd + Caps` 不關 App；已移除 `Tab` 層；Profile 名稱為 `"OmniWM"`）。採用 copy（`restore-dotfiles` / `backup-dotfiles`，權限 `600`）而非 symlink 以避免 Karabiner GUI 原子存檔破壞連結。
 - **開機自啟**：`~/Library/LaunchAgents/com.andy.omniwm-autostart.plist` 呼叫 `~/.local/bin/omniwm-mode boot`（啟動 OmniWM 與背景 helper 後切至 WS 2 `Term` 並自動開啟 Ghostty）。
 
 ---

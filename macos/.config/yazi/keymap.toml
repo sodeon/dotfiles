@@ -61,6 +61,7 @@ prepend_keymap = [
 	# macOS-specific workflow extras
 	{ on = "<Esc>", run = "plugin hide-ds-store -- escape", desc = "Clear selection/filter (keep .DS_Store hidden)" },
 	{ on = "!", run = 'shell "$SHELL" --block', desc = "Open shell here (same window)" },
+	{ on = "@", run = '''shell --orphan 'open -na Ghostty --args --working-directory="$PWD"' ''', desc = "Open new Ghostty window in CWD" },
 	{ on = "Y", run = [
 		'''shell 'osascript -l JavaScript -e "ObjC.import(\"AppKit\"); function run(a){const pb=\$.NSPasteboard.generalPasteboard; pb.clearContents; pb.writeObjects(\$(a.map(p=>\$.NSURL.fileURLWithPath(p))));}" -- %s' ''',
 		"yank",
