@@ -119,7 +119,7 @@ function render(ctx)
                 style = "mono",
                 size = 14 * scale,
                 weight = "medium",
-                color = "mutedForeground",
+                color = "secondaryForeground",
             }
         end
         if m.showText then

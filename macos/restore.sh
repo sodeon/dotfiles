@@ -191,6 +191,38 @@ sync_omniwm_blank_helpers() {
 	fi
 }
 
+sync_shared_mpv_assets() {
+	local shared_mpv="$(cd "$SCRIPT_DIR/.." && pwd)/ubuntu/.config/mpv"
+	local sub
+	for sub in luts scripts shaders; do
+		local src="$shared_mpv/$sub"
+		local dst="$HOME/.config/mpv/$sub"
+		[[ -d "$src" ]] || continue
+
+		if [[ "$DIFF_ONLY" == "1" ]]; then
+			diff -ru --exclude='.DS_Store' --exclude='.localized' --exclude='*.so' "$dst" "$src" || true
+			continue
+		fi
+		if [[ "$DRY_RUN" == "1" ]]; then
+			local changes
+			changes="$(rsync -rptn --itemize-changes --delete --exclude='.DS_Store' --exclude='.localized' --exclude='*.so' "$src/" "$dst/" 2>/dev/null || true)"
+			if [[ -n "$changes" ]]; then
+				printf "  [DRY-RUN] restore shared mpv/%s/ -> ~/.config/mpv/%s/\n" "$sub" "$sub"
+				printf "%s\n" "$changes" | sed 's/^/    /'
+			fi
+			continue
+		fi
+
+		[[ -L "$dst" ]] && rm -f "$dst"
+		mkdir -p "$dst"
+		local changes
+		changes="$(rsync -rpt --itemize-changes --delete --exclude='.DS_Store' --exclude='.localized' --exclude='*.so' "$src/" "$dst/")"
+		if [[ -n "$changes" ]]; then
+			printf "  [RESTORED] shared mpv/%s/ -> ~/.config/mpv/%s/\n" "$sub" "$sub"
+		fi
+	done
+}
+
 for entry in "${FILE_ENTRIES[@]}"; do
 	IFS='|' read -r repo_rel live_rel mode <<< "$entry"
 	restore_file "$repo_rel" "$live_rel" "$mode"
@@ -207,3 +239,4 @@ for entry in "${TEMPLATE_ENTRIES[@]}"; do
 done
 
 sync_omniwm_blank_helpers
+sync_shared_mpv_assets

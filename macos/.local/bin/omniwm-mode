@@ -67,7 +67,6 @@ stop_daemons() {
     done
     pkill -x OmniWM 2>/dev/null || true
     pkill -TERM -x vivaldi-ui-worker 2>/dev/null || true
-    pkill -TERM -x desktop-blackout 2>/dev/null || true
     pkill -TERM -x trackpad-mru-swipe 2>/dev/null || true
 }
 

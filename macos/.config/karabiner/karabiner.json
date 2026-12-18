@@ -2329,16 +2329,8 @@
                                     {
                                         "bundle_identifiers": [
                                             "^org\\.vim\\.MacVim$",
-                                            "^com\\.neovide\\.neovide$",
-                                            "^com\\.qvacua\\.VimR$",
-                                            "^com\\.dzhou\\.goneovim$",
                                             "^com\\.apple\\.Terminal$",
                                             "^com\\.googlecode\\.iterm2$",
-                                            "^net\\.kovidgoyal\\.kitty$",
-                                            "^io\\.alacritty$",
-                                            "^org\\.alacritty$",
-                                            "^com\\.github\\.wez\\.wezterm$",
-                                            "^dev\\.warp\\.Warp-Stable$",
                                             "^com\\.mitchellh\\.ghostty$"
                                         ],
                                         "type": "frontmost_application_if"
@@ -2409,16 +2401,8 @@
                                     {
                                         "bundle_identifiers": [
                                             "^org\\.vim\\.MacVim$",
-                                            "^com\\.neovide\\.neovide$",
-                                            "^com\\.qvacua\\.VimR$",
-                                            "^com\\.dzhou\\.goneovim$",
                                             "^com\\.apple\\.Terminal$",
                                             "^com\\.googlecode\\.iterm2$",
-                                            "^net\\.kovidgoyal\\.kitty$",
-                                            "^io\\.alacritty$",
-                                            "^org\\.alacritty$",
-                                            "^com\\.github\\.wez\\.wezterm$",
-                                            "^dev\\.warp\\.Warp-Stable$",
                                             "^com\\.mitchellh\\.ghostty$"
                                         ],
                                         "type": "frontmost_application_unless"
@@ -3193,10 +3177,7 @@
                                     },
                                     {
                                         "bundle_identifiers": [
-                                            "^org\\.vim\\.MacVim$",
-                                            "^com\\.neovide\\.neovide$",
-                                            "^com\\.qvacua\\.VimR$",
-                                            "^com\\.dzhou\\.goneovim$"
+                                            "^org\\.vim\\.MacVim$"
                                         ],
                                         "type": "frontmost_application_if"
                                     }
@@ -3231,11 +3212,6 @@
                                         "bundle_identifiers": [
                                             "^com\\.apple\\.Terminal$",
                                             "^com\\.googlecode\\.iterm2$",
-                                            "^net\\.kovidgoyal\\.kitty$",
-                                            "^io\\.alacritty$",
-                                            "^org\\.alacritty$",
-                                            "^com\\.github\\.wez\\.wezterm$",
-                                            "^dev\\.warp\\.Warp-Stable$",
                                             "^com\\.mitchellh\\.ghostty$"
                                         ],
                                         "type": "frontmost_application_if"
@@ -3290,16 +3266,8 @@
                                     {
                                         "bundle_identifiers": [
                                             "^org\\.vim\\.MacVim$",
-                                            "^com\\.neovide\\.neovide$",
-                                            "^com\\.qvacua\\.VimR$",
-                                            "^com\\.dzhou\\.goneovim$",
                                             "^com\\.apple\\.Terminal$",
                                             "^com\\.googlecode\\.iterm2$",
-                                            "^net\\.kovidgoyal\\.kitty$",
-                                            "^io\\.alacritty$",
-                                            "^org\\.alacritty$",
-                                            "^com\\.github\\.wez\\.wezterm$",
-                                            "^dev\\.warp\\.Warp-Stable$",
                                             "^com\\.mitchellh\\.ghostty$"
                                         ],
                                         "type": "frontmost_application_if"
@@ -3365,16 +3333,8 @@
                                     {
                                         "bundle_identifiers": [
                                             "^org\\.vim\\.MacVim$",
-                                            "^com\\.neovide\\.neovide$",
-                                            "^com\\.qvacua\\.VimR$",
-                                            "^com\\.dzhou\\.goneovim$",
                                             "^com\\.apple\\.Terminal$",
                                             "^com\\.googlecode\\.iterm2$",
-                                            "^net\\.kovidgoyal\\.kitty$",
-                                            "^io\\.alacritty$",
-                                            "^org\\.alacritty$",
-                                            "^com\\.github\\.wez\\.wezterm$",
-                                            "^dev\\.warp\\.Warp-Stable$",
                                             "^com\\.mitchellh\\.ghostty$"
                                         ],
                                         "type": "frontmost_application_if"
@@ -3428,10 +3388,7 @@
                                     },
                                     {
                                         "bundle_identifiers": [
-                                            "^org\\.vim\\.MacVim$",
-                                            "^com\\.neovide\\.neovide$",
-                                            "^com\\.qvacua\\.VimR$",
-                                            "^com\\.dzhou\\.goneovim$"
+                                            "^org\\.vim\\.MacVim$"
                                         ],
                                         "type": "frontmost_application_if"
                                     }
@@ -3484,10 +3441,7 @@
                                     },
                                     {
                                         "bundle_identifiers": [
-                                            "^org\\.vim\\.MacVim$",
-                                            "^com\\.neovide\\.neovide$",
-                                            "^com\\.qvacua\\.VimR$",
-                                            "^com\\.dzhou\\.goneovim$"
+                                            "^org\\.vim\\.MacVim$"
                                         ],
                                         "type": "frontmost_application_if"
                                     }
@@ -3540,10 +3494,7 @@
                                     },
                                     {
                                         "bundle_identifiers": [
-                                            "^org\\.vim\\.MacVim$",
-                                            "^com\\.neovide\\.neovide$",
-                                            "^com\\.qvacua\\.VimR$",
-                                            "^com\\.dzhou\\.goneovim$"
+                                            "^org\\.vim\\.MacVim$"
                                         ],
                                         "type": "frontmost_application_if"
                                     }
@@ -3575,11 +3526,6 @@
                                         "bundle_identifiers": [
                                             "^com\\.apple\\.Terminal$",
                                             "^com\\.googlecode\\.iterm2$",
-                                            "^net\\.kovidgoyal\\.kitty$",
-                                            "^io\\.alacritty$",
-                                            "^org\\.alacritty$",
-                                            "^com\\.github\\.wez\\.wezterm$",
-                                            "^dev\\.warp\\.Warp-Stable$",
                                             "^com\\.mitchellh\\.ghostty$"
                                         ],
                                         "type": "frontmost_application_if"
@@ -3640,10 +3586,7 @@
                                     },
                                     {
                                         "bundle_identifiers": [
-                                            "^org\\.vim\\.MacVim$",
-                                            "^com\\.neovide\\.neovide$",
-                                            "^com\\.qvacua\\.VimR$",
-                                            "^com\\.dzhou\\.goneovim$"
+                                            "^org\\.vim\\.MacVim$"
                                         ],
                                         "type": "frontmost_application_if"
                                     }
@@ -3674,11 +3617,6 @@
                                         "bundle_identifiers": [
                                             "^com\\.apple\\.Terminal$",
                                             "^com\\.googlecode\\.iterm2$",
-                                            "^net\\.kovidgoyal\\.kitty$",
-                                            "^io\\.alacritty$",
-                                            "^org\\.alacritty$",
-                                            "^com\\.github\\.wez\\.wezterm$",
-                                            "^dev\\.warp\\.Warp-Stable$",
                                             "^com\\.mitchellh\\.ghostty$"
                                         ],
                                         "type": "frontmost_application_if"
@@ -3737,10 +3675,7 @@
                                     },
                                     {
                                         "bundle_identifiers": [
-                                            "^org\\.vim\\.MacVim$",
-                                            "^com\\.neovide\\.neovide$",
-                                            "^com\\.qvacua\\.VimR$",
-                                            "^com\\.dzhou\\.goneovim$"
+                                            "^org\\.vim\\.MacVim$"
                                         ],
                                         "type": "frontmost_application_if"
                                     }
@@ -3771,11 +3706,6 @@
                                         "bundle_identifiers": [
                                             "^com\\.apple\\.Terminal$",
                                             "^com\\.googlecode\\.iterm2$",
-                                            "^net\\.kovidgoyal\\.kitty$",
-                                            "^io\\.alacritty$",
-                                            "^org\\.alacritty$",
-                                            "^com\\.github\\.wez\\.wezterm$",
-                                            "^dev\\.warp\\.Warp-Stable$",
                                             "^com\\.mitchellh\\.ghostty$"
                                         ],
                                         "type": "frontmost_application_if"

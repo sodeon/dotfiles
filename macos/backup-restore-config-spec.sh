@@ -8,6 +8,7 @@
 
 FILE_ENTRIES=(
 	# Shell & terminal
+	".bash_aliases|.bash_aliases|644"
 	".tmux.conf|.tmux.conf|644"
 	".vimrc|.vimrc|644"
 	".zshrc|.zshrc|644"

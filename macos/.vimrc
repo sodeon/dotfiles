@@ -27,9 +27,6 @@ set incsearch
 " Do not recognize octal numbers for Ctrl-A and Ctrl-X, most users find it confusing.
 set nrformats-=octal
 
-if has('win32')
-  set guioptions-=t " For Win32 GUI: remove 't' flag from 'guioptions': no tearoff menu entries.
-endif
 let c_comment_strings=1 " I like highlighting strings inside C comments.
 
 " When editing a file, always jump to the last known cursor position. Don't do it when the position is invalid, when inside an event handler
@@ -82,7 +79,6 @@ autocmd FileType text setlocal textwidth=500 " Override vimrc_example.vim
 
 " Disable newline insertion
 set textwidth=500 wrapmargin=0
-set tw=500
 
 " Editor tabs, TabLineFill ctermbg must uses different color than ctermfg in order to take effect in urxvt
 hi TabLineFill ctermfg=Black    ctermbg=White
@@ -120,9 +116,6 @@ function! Serve(...)
 endfunction
 command! -nargs=? Serve call Serve()
 
-" Open file in VSCode
-command! OpenInVSCode exe "silent !code --goto '" . expand("%") . ":" . line(".") . ":" . col(".") . "'" | redraw!
-
 
 "-----------------------------------------------------------------------------
 " My config 
@@ -158,27 +151,8 @@ set foldlevel=99
 " By default, selection in vim will add one white space after the word
 set selection=inclusive
 
-" Use system clipboard when yanking (link yank register to system clipboard register "+" on Linux or "*" on Windows)
-if has('win32') || has('macunix') || has('mac') || has('gui_macvim')
-    set clipboard=unnamed
-else
-    set clipboard=unnamedplus
-endif
-" https://stackoverflow.com/questions/6453595/prevent-vim-from-clearing-the-clipboard-on-exit
-if executable("xsel") " By default, VIM will clear clipboard after closing or switched to background
-    function! PreserveClipboard()
-        call system("xsel -ib", getreg('+'))
-    endfunction
-  
-    function! PreserveClipboadAndSuspend()
-        call PreserveClipboard()
-        suspend
-    endfunction
-  
-    autocmd VimLeave * call PreserveClipboard()
-    nnoremap <silent> <c-z> :call PreserveClipboadAndSuspend()<cr>
-    vnoremap <silent> <c-z> :<c-u>call PreserveClipboadAndSuspend()<cr>
-endif
+" Use macOS system clipboard when yanking
+set clipboard=unnamed
 
 " Directory browsing
 "   v - open in vertical split
@@ -267,10 +241,6 @@ nnoremap <leader>p "pp
 vnoremap <leader>y "py
 vnoremap <leader>p "pp
 
-" Fix ctrl+left/right not working with urxvt+tmux
-nnoremap <ESC>[1;5D <C-Left>
-nnoremap <ESC>[1;5C <C-Right>
-
 
 "-----------------------------------------------------------------------------
 " vim-plug plugin manager
@@ -311,11 +281,6 @@ Plug 'jremmen/vim-ripgrep' " :Rg (cannot bind ctrl-shift-f as vim cannot detect 
 " File type plugins
 Plug 'posva/vim-vue',                {'for': 'vue'}
 Plug 'digitaltoad/vim-pug',          {'for': 'vue'}
-if exists('$XDG_CURRENT_DESKTOP')
-    Plug 'iamcco/markdown-preview.nvim', {'do': { -> mkdp#util#install() }} " Cannot add {'for': 'markdown'}. 
-                                                                            " With it, PlugInstall must run with a markdown file opened.
-                                                                            " Or post install 'do' will fail.
-endif
 
 if exists('$TMUX')                                                                        
     Plug 'jabirali/vim-tmux-yank'
@@ -377,13 +342,6 @@ au FileType markdown        setlocal commentstring=<!--\ %s\ -->
 au FileType cpp             setlocal commentstring=//\ %s
 au FileType c               setlocal commentstring=//\ %s
 au BufNewFile,BufRead *.txt setlocal commentstring=#\ %s
-
-" Markdown preview (by default, this plugin does not open browser in new window)
-function! g:OpenBrowser(url)
-    silent exe '!google-chrome --new-window ' . a:url
-endfunction
-let g:mkdp_browserfunc = 'g:OpenBrowser'
-let g:mkdp_auto_close = 0 " If auto-close, switching between buffer/split/tab will close preview
 
 " Window navigation/resizing/movement
 " Use async job_start() when delegating to vim-tmux-i3-integration so Vim never
@@ -533,20 +491,6 @@ endif
 
 " fzf
 let g:fzf_open_action = 'tab split'
-
-" Z - cd to recent / frequent directories (fasd) https://github.com/clvv/fasd/wiki/Vim-Integration
-command! -nargs=* Z :call Z(<f-args>)
-function! Z(...)
-  let cmd = 'fasd -d -e printf'
-  for arg in a:000
-    let cmd = cmd . ' ' . arg
-  endfor
-  let path = system(cmd)
-  if isdirectory(path)
-    echo path
-    exec 'cd' fnameescape(path)
-  endif
-endfunction
 
 
 "-----------------------------------------------------------------------------
