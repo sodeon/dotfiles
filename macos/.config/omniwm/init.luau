@@ -91,12 +91,40 @@ local function sanitizeShellKey(s: string): string
     return (string.gsub(s, "[^%w_]", "_"))
 end
 
+local function dispatchAction(action: ConfigAction): (boolean, string?)
+    local ok, err = pcall(function()
+        wm.dispatch(action)
+    end)
+    if ok then
+        return true, nil
+    end
+    return false, if type(err) == "string" then err else tostring(err)
+end
+
+local function dispatchWindowFocus(winId: string): boolean
+    local ok = pcall(function()
+        wm.dispatch("window", "focus", winId)
+    end)
+    return ok
+end
+
+local function dispatchWindowMove(winId: string, wsName: string): boolean
+    local ok = pcall(function()
+        wm.dispatch("window", "move-to-workspace", winId, wsName)
+    end)
+    return ok
+end
+
 local function setShellVarIfChanged(key: string, value: string)
     if lastMonGeo[key] == value then
         return
     end
-    lastMonGeo[key] = value
-    wm.dispatch("shell", "set", key, value)
+    local ok = pcall(function()
+        wm.dispatch("shell", "set", key, value)
+    end)
+    if ok then
+        lastMonGeo[key] = value
+    end
 end
 
 local function publishMonitorGeometries(monitors: { ConfigMonitorRow }?)
@@ -277,7 +305,7 @@ end
 local function setTopBarBlank(shell: ConfigShellReport?, wb: ConfigWorkspaceBar?, wantBlank: boolean, forceLaunch: boolean?)
     local barVisible = isWorkspaceBarVisible(wb)
     if not barVisible then
-        wm.dispatch(cmd.toggleWorkspaceBar())
+        dispatchAction(cmd.toggleWorkspaceBar())
     end
     if nativeMenuBarOpen or not barVisible then
         nativeMenuBarOpen = false
@@ -564,10 +592,10 @@ wm.on("window.open", function(e: ConfigWindowEdge)
     if isGhostty and (os.clock() <= pendingYaziLaunchUntil or (w and isYaziWindow(w))) then
         pendingYaziLaunchUntil = 0
         if not w or w.workspace ~= "3" then
-            wm.dispatch("window", "move-to-workspace", e.id, "3")
+            dispatchWindowMove(e.id, "3")
         end
-        wm.dispatch(cmd.switchWorkspace("3"))
-        wm.dispatch("window", "focus", e.id)
+        dispatchAction(cmd.switchWorkspace("3"))
+        dispatchWindowFocus(e.id)
         return
     end
     if isGhostty and not (w and isYaziWindow(w)) and os.clock() <= pendingTermRelaunchUntil then
@@ -579,10 +607,10 @@ wm.on("window.open", function(e: ConfigWindowEdge)
         pendingCloseOldTermId = nil
         pendingCloseOldTermPid = nil
         if not w or w.workspace ~= targetWs then
-            wm.dispatch("window", "move-to-workspace", e.id, targetWs)
+            dispatchWindowMove(e.id, targetWs)
         end
-        wm.dispatch(cmd.switchWorkspace(targetWs))
-        wm.dispatch("window", "focus", e.id)
+        dispatchAction(cmd.switchWorkspace(targetWs))
+        dispatchWindowFocus(e.id)
         if oldId and oldId ~= e.id then
             closeGhosttySafely(oldId, oldPid, e.windows)
         end
@@ -596,10 +624,10 @@ wm.on("window.open", function(e: ConfigWindowEdge)
         recordWorkspace(cur.name)
     end
     if w and w.workspace ~= "9" then
-        wm.dispatch("window", "move-to-workspace", e.id, "9")
+        dispatchWindowMove(e.id, "9")
     end
-    wm.dispatch(cmd.switchWorkspace("9"))
-    wm.dispatch("window", "focus", e.id)
+    dispatchAction(cmd.switchWorkspace("9"))
+    dispatchWindowFocus(e.id)
     lastBarWindowId = e.id
     setTopBarBlank(e.shell, e.workspaceBar, true)
 end, { reads = WS_READS })
@@ -671,7 +699,7 @@ wm.on("window.close", function(e: ConfigWindowEdge)
     if closedWs == "2" then
         if countWindowsOnWorkspace("2", e.workspaces, e.windows) == 0 then
             autoLaunchForWorkspace("2", 0.5)
-            wm.dispatch(cmd.switchWorkspace("2"))
+            dispatchAction(cmd.switchWorkspace("2"))
         end
         return
     end
@@ -681,9 +709,9 @@ wm.on("window.close", function(e: ConfigWindowEdge)
     if countWindowsOnWorkspace(cur.name, e.workspaces, e.windows) == 0 then
         local target = findPrevNonEmptyWorkspace(cur.name, e.workspaces, e.windows)
         if target then
-            wm.dispatch(cmd.switchWorkspace(target))
+            dispatchAction(cmd.switchWorkspace(target))
         else
-            wm.dispatch(cmd.switchWorkspace("2"))
+            dispatchAction(cmd.switchWorkspace("2"))
             autoLaunchForWorkspace("2", 0.5)
         end
     end
@@ -703,9 +731,9 @@ local function switchPrevNonEmpty(ctx: ConfigContext)
     end
     local target = findPrevNonEmptyWorkspace(curName, ctx.workspaces, ctx.windows)
     if target then
-        wm.dispatch(cmd.switchWorkspace(target))
+        dispatchAction(cmd.switchWorkspace(target))
     else
-        wm.dispatch(cmd.switchWorkspace("back-and-forth"))
+        dispatchAction(cmd.switchWorkspace("back-and-forth"))
     end
 end
 
@@ -722,12 +750,13 @@ for i = 1, 9 do
         if cur then
             recordWorkspace(cur.name)
         end
-        wm.dispatch(cmd.switchWorkspace(wsNum))
+        dispatchAction(cmd.switchWorkspace(wsNum))
         if countWindowsOnWorkspace(wsNum, ctx.workspaces, ctx.windows) == 0 then
             local existing = findExistingAppWindowForWorkspace(wsNum, ctx.windows)
             if existing then
-                wm.dispatch("window", "move-to-workspace", existing.id, wsNum)
-                wm.dispatch("window", "focus", existing.id)
+                if dispatchWindowMove(existing.id, wsNum) then
+                    dispatchWindowFocus(existing.id)
+                end
             else
                 autoLaunchForWorkspace(wsNum)
             end
@@ -747,9 +776,10 @@ for i = 1, 9 do
         if cur then
             recordWorkspace(cur.name)
         end
-        wm.dispatch("window", "move-to-workspace", focused.id, wsNum)
-        wm.dispatch(cmd.switchWorkspace(wsNum))
-        wm.dispatch("window", "focus", focused.id)
+        if dispatchWindowMove(focused.id, wsNum) then
+            dispatchAction(cmd.switchWorkspace(wsNum))
+            dispatchWindowFocus(focused.id)
+        end
     end, { reads = WS_READS, label = "Move to Workspace " .. wsNum })
 end
 
@@ -761,10 +791,78 @@ wm.keymap.set(MOD .. "Minus", switchPrevNonEmpty, { reads = WS_READS, label = "P
 -- Focus (Left Cmd + h/j/k/l; Ghostty/MacVim send Left Option+hjkl to Vim/tmux first)
 -- In Niri 100%-wide stacked workspaces (single-window columns), j/k cycle next/prev window
 -- just like h/l; in Dwindle or multi-window Niri columns, j/k navigate vertically as usual.
+-- Fallback when cmd.focus(...) fails with staleWindowId (e.g. Vivaldi transient/closed window
+-- or OmniWM UI temporarily taking focus): cycle directly across live tiled windows on the workspace.
+local function focusNextWindowOnWorkspace(
+    cur: ConfigWorkspaceRow,
+    focused: ConfigWindowRow?,
+    windows: { ConfigWindowRow }?,
+    step: number
+): boolean
+    if not windows then
+        return false
+    end
+    local candidates: { ConfigWindowRow } = {}
+    for _, w in windows do
+        if windowBelongsToWorkspace(w, cur.name, cur) and not w.floating and not w.minimized and not w.appHidden then
+            table.insert(candidates, w)
+        end
+    end
+    local n = #candidates
+    if n == 0 then
+        return false
+    end
+    table.sort(candidates, function(a: ConfigWindowRow, b: ConfigWindowRow): boolean
+        local ca = a.column or 0
+        local cb = b.column or 0
+        if ca ~= cb then
+            return ca < cb
+        end
+        local pa = a.columnPosition or 0
+        local pb = b.columnPosition or 0
+        if pa ~= pb then
+            return pa < pb
+        end
+        return a.id < b.id
+    end)
+
+    local startIdx = 0
+    if focused then
+        for i, w in candidates do
+            if w.id == focused.id then
+                startIdx = i
+                break
+            end
+        end
+    end
+
+    if startIdx == 0 then
+        for i = 1, n do
+            if dispatchWindowFocus(candidates[i].id) then
+                return true
+            end
+        end
+        return false
+    end
+
+    if n <= 1 then
+        return false
+    end
+
+    for offset = 1, n - 1 do
+        local idx = ((startIdx - 1 + step * offset) % n) + 1
+        if dispatchWindowFocus(candidates[idx].id) then
+            return true
+        end
+    end
+    return false
+end
+
 local function focusVerticalOrStacked(ctx: ConfigContext, dir: "up" | "down")
     local cur = findFocusedWorkspace(ctx.workspaces)
+    local focused = findFocusedWindow(ctx.windows, ctx.focusTarget)
+    local step = if dir == "down" then 1 else -1
     if cur and cur.layout == "niri" then
-        local focused = findFocusedWindow(ctx.windows, ctx.focusTarget)
         local colSize = 1
         if focused then
             if focused.columnSize and focused.columnSize > 1 then
@@ -780,11 +878,18 @@ local function focusVerticalOrStacked(ctx: ConfigContext, dir: "up" | "down")
             end
         end
         if colSize <= 1 then
-            wm.dispatch(cmd.focus(if dir == "down" then "right" else "left"))
+            local horizDir: "left" | "right" = if dir == "down" then "right" else "left"
+            local ok = dispatchAction(cmd.focus(horizDir))
+            if not ok then
+                focusNextWindowOnWorkspace(cur, focused, ctx.windows, step)
+            end
             return
         end
     end
-    wm.dispatch(cmd.focus(dir))
+    local ok, err = dispatchAction(cmd.focus(dir))
+    if not ok and cur and err and string.find(err, "staleWindowId", 1, true) ~= nil then
+        focusNextWindowOnWorkspace(cur, focused, ctx.windows, step)
+    end
 end
 
 wm.keymap.set(MOD .. "H", cmd.focus("left"), { label = "Focus Left" })
@@ -813,10 +918,10 @@ wm.keymap.set(MOD .. "S", cmd.toggleWorkspaceLayout(), { label = "Toggle Stacked
 wm.keymap.set(MOD .. "A", function(ctx: ConfigContext)
     local cur = findFocusedWorkspace(ctx.workspaces)
     if cur and cur.layout == "dwindle" then
-        wm.dispatch(cmd.toggleSplit())
+        dispatchAction(cmd.toggleSplit())
     else
-        wm.dispatch(cmd.expandContainerToAvailablePrimarySpan())
-        wm.dispatch(cmd.setWorkspaceLayout("dwindle"))
+        dispatchAction(cmd.expandContainerToAvailablePrimarySpan())
+        dispatchAction(cmd.setWorkspaceLayout("dwindle"))
     end
 end, { reads = { "workspaces", "details" }, label = "Toggle Split (Dwindle) / Exit Stacked to Split" })
 wm.keymap.set(MOD .. "Equal", cmd.toggleContainerFullPrimarySpan(), { label = "Toggle Full Width" })
@@ -849,9 +954,7 @@ wm.keymap.set(MOD .. "Grave", function(ctx: ConfigContext)
         closeGhosttySafely(focused.id, focused.pid, ctx.windows)
         return
     end
-    pcall(function()
-        wm.dispatch(cmd.closeFocusedWindow())
-    end)
+    dispatchAction(cmd.closeFocusedWindow())
 end, { reads = WS_READS, label = "Close Focused Window" })
 
 -- New Ghostty Terminal (Left Cmd + Return) — always lands on the currently focused workspace
@@ -883,11 +986,11 @@ wm.keymap.set(MOD .. "B", function(ctx: ConfigContext)
     local barVisible = isWorkspaceBarVisible(ctx.workspaceBar)
     if barVisible then
         nativeMenuBarOpen = true
-        wm.dispatch(cmd.toggleWorkspaceBar())
+        dispatchAction(cmd.toggleWorkspaceBar())
         launchHelper("vivaldi-fs-host", "--menubar-show")
     else
         nativeMenuBarOpen = false
-        wm.dispatch(cmd.toggleWorkspaceBar())
+        dispatchAction(cmd.toggleWorkspaceBar())
         launchHelper("vivaldi-fs-host", "--menubar-hide")
     end
 end, { reads = WS_READS, label = "Toggle OmniWM Top Bar / Reveal macOS Menu Bar" })
