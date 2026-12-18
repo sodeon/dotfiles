@@ -12,11 +12,11 @@ function render(ctx)
         help = if m.muted then "Muted" else (m.percent or "Volume"),
     }
     if m.muted or m.volume == 0 then
-        props[1] = look.barGlyph(ctx, { name = "speaker.slash.fill", size = 13 * scale, color = "secondaryForeground" })
+        props[1] = look.barGlyph(ctx, { name = "speaker.slash.fill", size = 14 * scale, color = "secondaryForeground" })
     elseif m.percent then
         props[1] = look.text{
             text = m.percent,
-            size = 13 * scale,
+            size = 14 * scale,
             weight = "medium",
             color = "foreground",
         }

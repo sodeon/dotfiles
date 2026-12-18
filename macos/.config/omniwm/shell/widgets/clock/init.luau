@@ -41,9 +41,9 @@ function render(ctx)
                 props[#props + 1] = look.barGlyph(ctx, { name = "calendar" })
             end
             if m.showDate then
-                props[#props + 1] = look.text{ text = m.date, size = 13 * scale, color = "secondaryForeground" }
+                props[#props + 1] = look.text{ text = m.date, size = 14 * scale, color = "secondaryForeground" }
             end
-            props[#props + 1] = look.text{ text = m.time, size = 13 * scale, weight = "medium" }
+            props[#props + 1] = look.text{ text = m.time, size = 14 * scale, weight = "medium" }
         end
         button = look.bar(ctx, props)
     end

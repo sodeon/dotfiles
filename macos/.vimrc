@@ -405,21 +405,26 @@ function! s:NavRun(args) abort
 endfunction
 
 function! s:NavGetBufSplit(layout, split, winid) abort
+    if empty(a:layout)
+        return 0
+    endif
     let l:node = a:layout[0]
-    if l:node ==# 'leaf'
-        return a:layout[1] == a:winid
-    elseif l:node ==# 'row'
-        let l:val = s:NavGetBufSplit(a:layout[1], a:split, a:winid)
-        if l:val
-            let a:split.has_vertical = 1
+    if type(l:node) == v:t_string
+        if l:node ==# 'leaf'
+            return a:layout[1] == a:winid
+        elseif l:node ==# 'row'
+            let l:val = s:NavGetBufSplit(a:layout[1], a:split, a:winid)
+            if l:val
+                let a:split.has_vertical = 1
+            endif
+            return l:val
+        elseif l:node ==# 'col'
+            let l:val = s:NavGetBufSplit(a:layout[1], a:split, a:winid)
+            if l:val
+                let a:split.has_horizontal = 1
+            endif
+            return l:val
         endif
-        return l:val
-    elseif l:node ==# 'col'
-        let l:val = s:NavGetBufSplit(a:layout[1], a:split, a:winid)
-        if l:val
-            let a:split.has_horizontal = 1
-        endif
-        return l:val
     endif
     for l:item in a:layout
         if s:NavGetBufSplit(l:item, a:split, a:winid)
@@ -487,18 +492,18 @@ nnoremap <silent> <C-M-l> :call <SID>NavResize('horizontal',  10)<CR>
 nnoremap <silent> <C-M-h> :call <SID>NavResize('horizontal', -10)<CR>
 nnoremap <silent> <C-M-k> :call <SID>NavResize('vertical'  ,  6 )<CR>
 nnoremap <silent> <C-M-j> :call <SID>NavResize('vertical'  , -6 )<CR>
-inoremap <silent> <M-l>   <Esc>:call <SID>NavFocus('right')<CR>a
-inoremap <silent> <M-h>   <Esc>:call <SID>NavFocus('left' )<CR>a
-inoremap <silent> <M-k>   <Esc>:call <SID>NavFocus('up'   )<CR>a
-inoremap <silent> <M-j>   <Esc>:call <SID>NavFocus('down' )<CR>a
+inoremap <silent> <M-l>   <Esc>:call <SID>NavFocus('right')<CR>
+inoremap <silent> <M-h>   <Esc>:call <SID>NavFocus('left' )<CR>
+inoremap <silent> <M-k>   <Esc>:call <SID>NavFocus('up'   )<CR>
+inoremap <silent> <M-j>   <Esc>:call <SID>NavFocus('down' )<CR>
 inoremap <silent> <M-L>   <Esc>:call <SID>NavMove('right')<CR>
 inoremap <silent> <M-H>   <Esc>:call <SID>NavMove('left' )<CR>
 inoremap <silent> <M-K>   <Esc>:call <SID>NavMove('up'   )<CR>
 inoremap <silent> <M-J>   <Esc>:call <SID>NavMove('down' )<CR>
-inoremap <silent> <C-M-l> <Esc>:call <SID>NavResize('horizontal',  10)<CR>a
-inoremap <silent> <C-M-h> <Esc>:call <SID>NavResize('horizontal', -10)<CR>a
-inoremap <silent> <C-M-k> <Esc>:call <SID>NavResize('vertical'  ,  6 )<CR>a
-inoremap <silent> <C-M-j> <Esc>:call <SID>NavResize('vertical'  , -6 )<CR>a
+inoremap <silent> <C-M-l> <Esc>:call <SID>NavResize('horizontal',  10)<CR>
+inoremap <silent> <C-M-h> <Esc>:call <SID>NavResize('horizontal', -10)<CR>
+inoremap <silent> <C-M-k> <Esc>:call <SID>NavResize('vertical'  ,  6 )<CR>
+inoremap <silent> <C-M-j> <Esc>:call <SID>NavResize('vertical'  , -6 )<CR>
 if !has('gui_running') " tmux / legacy terminals send Alt as <Esc>
 	nnoremap <silent> <Esc>l     :call <SID>NavFocus('right')<CR>
 	nnoremap <silent> <Esc>h     :call <SID>NavFocus('left' )<CR>
@@ -512,18 +517,18 @@ if !has('gui_running') " tmux / legacy terminals send Alt as <Esc>
 	nnoremap <silent> <Esc><C-h> :call <SID>NavResize('horizontal', -10)<CR>
 	nnoremap <silent> <Esc><C-k> :call <SID>NavResize('vertical'  ,  6 )<CR>
 	nnoremap <silent> <Esc><C-j> :call <SID>NavResize('vertical'  , -6 )<CR>
-	inoremap <silent> <Esc>l     <Esc>:call <SID>NavFocus('right')<CR>a
-	inoremap <silent> <Esc>h     <Esc>:call <SID>NavFocus('left' )<CR>a
-	inoremap <silent> <Esc>k     <Esc>:call <SID>NavFocus('up'   )<CR>a
-	inoremap <silent> <Esc>j     <Esc>:call <SID>NavFocus('down' )<CR>a
+	inoremap <silent> <Esc>l     <Esc>:call <SID>NavFocus('right')<CR>
+	inoremap <silent> <Esc>h     <Esc>:call <SID>NavFocus('left' )<CR>
+	inoremap <silent> <Esc>k     <Esc>:call <SID>NavFocus('up'   )<CR>
+	inoremap <silent> <Esc>j     <Esc>:call <SID>NavFocus('down' )<CR>
 	inoremap <silent> <Esc>L     <Esc>:call <SID>NavMove('right')<CR>
 	inoremap <silent> <Esc>H     <Esc>:call <SID>NavMove('left' )<CR>
 	inoremap <silent> <Esc>K     <Esc>:call <SID>NavMove('up'   )<CR>
 	inoremap <silent> <Esc>J     <Esc>:call <SID>NavMove('down' )<CR>
-	inoremap <silent> <Esc><C-l> <Esc>:call <SID>NavResize('horizontal',  10)<CR>a
-	inoremap <silent> <Esc><C-h> <Esc>:call <SID>NavResize('horizontal', -10)<CR>a
-	inoremap <silent> <Esc><C-k> <Esc>:call <SID>NavResize('vertical'  ,  6 )<CR>a
-	inoremap <silent> <Esc><C-j> <Esc>:call <SID>NavResize('vertical'  , -6 )<CR>a
+	inoremap <silent> <Esc><C-l> <Esc>:call <SID>NavResize('horizontal',  10)<CR>
+	inoremap <silent> <Esc><C-h> <Esc>:call <SID>NavResize('horizontal', -10)<CR>
+	inoremap <silent> <Esc><C-k> <Esc>:call <SID>NavResize('vertical'  ,  6 )<CR>
+	inoremap <silent> <Esc><C-j> <Esc>:call <SID>NavResize('vertical'  , -6 )<CR>
 endif
 
 " fzf

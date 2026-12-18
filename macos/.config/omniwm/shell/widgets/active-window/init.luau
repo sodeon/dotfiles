@@ -117,14 +117,14 @@ function render(ctx)
             props[#props + 1] = look.text{
                 text = string.format("%d/%d", idx, m.winTotal),
                 style = "mono",
-                size = 13 * scale,
+                size = 14 * scale,
                 weight = "medium",
                 color = "mutedForeground",
             }
         end
         if m.showText then
             props[#props + 1] = ui.row{ scroll = true, marquee = true, maxWidth = m.maxWidth,
-                look.text{ text = m.title, size = 13 * scale, weight = "medium", color = "#A8C5DA" } }
+                look.text{ text = m.title, size = 14 * scale, weight = "medium", color = "#A8C5DA" } }
         end
         button = look.bar(ctx, props)
     end

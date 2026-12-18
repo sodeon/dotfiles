@@ -117,6 +117,20 @@ prepend_keymap = [
 	{ on = [ "g", "p" ], run = "cd /tmp",          desc = "Go to /tmp" },
 	{ on = [ "g", "r" ], run = "cd /",             desc = "Go to /" },
 	{ on = [ "g", "x" ], run = "plugin trash",     desc = "Go to trash bin" },
+
+	# OmniWM / tmux seamless window focus, move, and resize (passthrough for Left Cmd + [Shift|Ctrl] + hjkl)
+	{ on = "<A-h>",   run = 'shell --orphan "$HOME/.local/bin/vim-tmux-i3-integration focus left"',          desc = "Focus window left" },
+	{ on = "<A-j>",   run = 'shell --orphan "$HOME/.local/bin/vim-tmux-i3-integration focus down"',          desc = "Focus window down" },
+	{ on = "<A-k>",   run = 'shell --orphan "$HOME/.local/bin/vim-tmux-i3-integration focus up"',            desc = "Focus window up" },
+	{ on = "<A-l>",   run = 'shell --orphan "$HOME/.local/bin/vim-tmux-i3-integration focus right"',         desc = "Focus window right" },
+	{ on = "<A-H>",   run = 'shell --orphan "$HOME/.local/bin/vim-tmux-i3-integration move left"',           desc = "Move/swap window left" },
+	{ on = "<A-J>",   run = 'shell --orphan "$HOME/.local/bin/vim-tmux-i3-integration move down"',           desc = "Move/swap window down" },
+	{ on = "<A-K>",   run = 'shell --orphan "$HOME/.local/bin/vim-tmux-i3-integration move up"',             desc = "Move/swap window up" },
+	{ on = "<A-L>",   run = 'shell --orphan "$HOME/.local/bin/vim-tmux-i3-integration move right"',          desc = "Move/swap window right" },
+	{ on = "<C-A-h>", run = 'shell --orphan "$HOME/.local/bin/vim-tmux-i3-integration resize shrink width"',  desc = "Shrink window width" },
+	{ on = "<C-A-j>", run = 'shell --orphan "$HOME/.local/bin/vim-tmux-i3-integration resize shrink height"', desc = "Shrink window height" },
+	{ on = "<C-A-k>", run = 'shell --orphan "$HOME/.local/bin/vim-tmux-i3-integration resize grow height"',   desc = "Grow window height" },
+	{ on = "<C-A-l>", run = 'shell --orphan "$HOME/.local/bin/vim-tmux-i3-integration resize grow width"',    desc = "Grow window width" },
 ]
 
 [tasks]

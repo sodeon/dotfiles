@@ -240,25 +240,12 @@ local function textWidth(ctx: Context, label): number?
     return (ctx.format.measure(label.text, { font = label.font, size = label.size, weight = label.weight }))
 end
 
-local SUPERSCRIPTS = { "", "²", "³", "⁴", "⁵", "⁶", "⁷", "⁸", "⁹" }
-
 local function countWorkspaceWindows(workspace: BarWorkspace): number
     local total = 0
     for _, item in ipairs(workspace.windows) do
         total += math.max(1, item.count or 1)
     end
     return total
-end
-
-local function workspaceLabelText(workspace: BarWorkspace): string
-    local count = countWorkspaceWindows(workspace)
-    if count <= 1 then
-        return workspace.name
-    end
-    if count <= 9 then
-        return workspace.name .. SUPERSCRIPTS[count]
-    end
-    return workspace.name .. "·" .. tostring(count)
 end
 
 local function marker(ctx: Context, workspace: BarWorkspace, style: BarStyle, m: Metrics, occupied: boolean)
@@ -287,19 +274,33 @@ local function marker(ctx: Context, workspace: BarWorkspace, style: BarStyle, m:
             fill = if focused then "accent" else "foreground/0.1",
             ui.box{ w = pad, h = 1 }, label, ui.box{ w = pad, h = 1 } }, width and pad * 2 + width
     end
-    local displayName = workspaceLabelText(workspace)
-    local label = look.text{ text = displayName, size = look.px(ctx, "text"),
+    local count = countWorkspaceWindows(workspace)
+    local textSize = 14 * m.scale
+    local color = if focused then "#4DA3FF" else "mutedForeground"
+    local nameLabel = look.text{ text = workspace.name, size = textSize,
         weight = focused and "semibold" or "medium",
-        color = if focused then "#4DA3FF" else "mutedForeground",
+        color = color,
         maxWidth = m.vertical and m.item - 4 or nil, target = "workspace " .. workspace.id,
         help = "Focus workspace " .. workspace.name }
-    local len = utf8.len(displayName) or #displayName
+    if count > 1 and not m.vertical then
+        local supSize = math.max(9.5, math.round(textSize * 0.8))
+        local supLabel = look.text{ text = tostring(count), size = supSize,
+            weight = focused and "bold" or "semibold",
+            color = color, dy = -3.5 * m.scale }
+        local gap = 1 * m.scale
+        local nameW = textWidth(ctx, nameLabel)
+        local supW = textWidth(ctx, supLabel)
+        local totalW = if nameW and supW then nameW + gap + supW else nil
+        return ui.row{ gap = gap, h = m.item, target = "workspace " .. workspace.id,
+            help = "Focus workspace " .. workspace.name, nameLabel, supLabel }, totalW
+    end
+    local len = utf8.len(workspace.name) or #workspace.name
     if len <= 2 then
         return ui.stack{
             w = m.vertical and m.item - 4 or (len == 1 and 16 or 28) * m.scale,
-            h = m.icon, label }
+            h = m.icon, nameLabel }
     end
-    return label, textWidth(ctx, label)
+    return nameLabel, textWidth(ctx, nameLabel)
 end
 
 local function paint(pill, workspace: BarWorkspace, style: BarStyle, m: Metrics, occupied: boolean)

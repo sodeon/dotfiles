@@ -152,6 +152,36 @@ if [[ -o interactive ]]; then
     _omniwm_focus_k() { _omniwm_focus up; };    zle -N _omniwm_focus_k; bindkey '\ek' _omniwm_focus_k
     _omniwm_focus_r() { _omniwm_focus right; }; zle -N _omniwm_focus_r; bindkey '\el' _omniwm_focus_r
 
+    # OmniWM: let Alt+Shift+h/j/k/l (sent by Left Cmd+Shift+h/j/k/l in Ghostty) swap/move windows from bare zsh
+    _omniwm_move() {
+        if [[ -x "$HOME/.local/bin/vim-tmux-i3-integration" ]]; then
+            "$HOME/.local/bin/vim-tmux-i3-integration" move "$1" >/dev/null 2>&1
+        else
+            local sock="${OMNIWM_SOCKET:-$HOME/Library/Application Support/com.barut.OmniWM/ipc.sock}"
+            [[ -S "$sock" ]] && /opt/homebrew/bin/omniwmctl command move-column "$1" >/dev/null 2>&1
+        fi
+    }
+    _omniwm_move_l() { _omniwm_move left; };  zle -N _omniwm_move_l; bindkey '\eH' _omniwm_move_l
+    _omniwm_move_j() { _omniwm_move down; };  zle -N _omniwm_move_j; bindkey '\eJ' _omniwm_move_j
+    _omniwm_move_k() { _omniwm_move up; };    zle -N _omniwm_move_k; bindkey '\eK' _omniwm_move_k
+    _omniwm_move_r() { _omniwm_move right; }; zle -N _omniwm_move_r; bindkey '\eL' _omniwm_move_r
+
+    # OmniWM: let Alt+Ctrl+h/j/k/l (sent by Left Cmd+Ctrl+h/j/k/l in Ghostty) resize split windows from bare zsh
+    _omniwm_resize() {
+        if [[ -x "$HOME/.local/bin/vim-tmux-i3-integration" ]]; then
+            "$HOME/.local/bin/vim-tmux-i3-integration" resize "$1" "$2" >/dev/null 2>&1
+        else
+            local sock="${OMNIWM_SOCKET:-$HOME/Library/Application Support/com.barut.OmniWM/ipc.sock}"
+            local axis="$2"
+            [[ "$axis" == "width" ]] && axis="horizontal" || axis="vertical"
+            [[ -S "$sock" ]] && /opt/homebrew/bin/omniwmctl command resize "$axis" "$1" >/dev/null 2>&1
+        fi
+    }
+    _omniwm_resize_w_shrink() { _omniwm_resize shrink width; };  zle -N _omniwm_resize_w_shrink; bindkey '\e^H' _omniwm_resize_w_shrink
+    _omniwm_resize_h_shrink() { _omniwm_resize shrink height; }; zle -N _omniwm_resize_h_shrink; bindkey '\e^J' _omniwm_resize_h_shrink
+    _omniwm_resize_h_grow()   { _omniwm_resize grow   height; }; zle -N _omniwm_resize_h_grow;   bindkey '\e^K' _omniwm_resize_h_grow
+    _omniwm_resize_w_grow()   { _omniwm_resize grow   width; };  zle -N _omniwm_resize_w_grow;   bindkey '\e^L' _omniwm_resize_w_grow
+
     # When exiting (exit / Ctrl+D) the last top-level Ghostty on WS 2 (Term), spawn the replacement
     # BEFORE this shell exits so macOS never activates another app / flashes another workspace.
     if [[ -z "${TMUX-}" && "${TERM_PROGRAM-}" == "ghostty" && "${SHLVL:-1}" -eq 1 ]]; then

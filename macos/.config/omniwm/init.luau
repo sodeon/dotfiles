@@ -14,9 +14,8 @@ local MOD_SHIFT = "Control+Option+Shift+Command+"
 wm.rule({ bundleId = "com.vivaldi.Vivaldi", assignToWorkspace = "1", layout = "tile", initialContainerPrimarySpan = 1.0 })
 wm.rule({ bundleId = "com.google.Chrome", assignToWorkspace = "1", layout = "tile", initialContainerPrimarySpan = 1.0 })
 
--- Ghostty running Yazi (dynamic title "Yazi: <cwd>" set by yazi/init.lua) -> WS 3 (File);
--- regular Ghostty stays on active WS even when cwd/filename contains "yazi".
-wm.rule({ bundleId = "com.mitchellh.ghostty", titleRegex = "^Yazi:", assignToWorkspace = "3", layout = "tile", initialContainerPrimarySpan = 1.0 })
+-- Ghostty (normal terminal & Yazi) workspace placement is handled programmatically in
+-- window.open / autoLaunchForWorkspace so regular terminals never get pulled into WS 3 (File).
 
 wm.rule({ bundleId = "com.google.antigravity", assignToWorkspace = "4", layout = "tile", initialContainerPrimarySpan = 1.0 })
 wm.rule({ bundleId = "com.blackmagic-design.DaVinciResolve", assignToWorkspace = "4", layout = "tile", initialContainerPrimarySpan = 1.0 })
@@ -50,6 +49,8 @@ local MAX_HISTORY = 20
 local wsHistory: { string } = {}
 local lastLaunchAt: { [string]: number } = {}
 local pendingTermRelaunchUntil: number = 0
+local pendingTermTargetWs: string? = nil
+local pendingYaziLaunchUntil: number = 0
 local pendingCloseOldTermId: string? = nil
 local pendingCloseOldTermPid: number? = nil
 local lastBarWindowId: string? = nil
@@ -556,19 +557,31 @@ local function closeGhosttySafely(winId: string?, pid: number?, windows: { Confi
 end
 
 -- Auto-route & follow media viewers (mpv / Preview / Photos / QuickTime) to WS 9 (Viewer) + pitch-black Top Bar,
--- and route auto-relaunched WS 2 (Term) Ghostty windows back onto WS 2 even if macOS focused another app first.
+-- and pin newly launched Ghostty windows (Left Cmd+Return, WS 2 Term relaunch, WS 3 Yazi) to their target WS.
 wm.on("window.open", function(e: ConfigWindowEdge)
     local w = findWindowById(e.windows, e.id)
-    if w and w.bundleId == "com.mitchellh.ghostty" and not isYaziWindow(w) and os.clock() <= pendingTermRelaunchUntil then
+    local isGhostty = (w and w.bundleId == "com.mitchellh.ghostty") or e.bundleId == "com.mitchellh.ghostty"
+    if isGhostty and (os.clock() <= pendingYaziLaunchUntil or (w and isYaziWindow(w))) then
+        pendingYaziLaunchUntil = 0
+        if not w or w.workspace ~= "3" then
+            wm.dispatch("window", "move-to-workspace", e.id, "3")
+        end
+        wm.dispatch(cmd.switchWorkspace("3"))
+        wm.dispatch("window", "focus", e.id)
+        return
+    end
+    if isGhostty and not (w and isYaziWindow(w)) and os.clock() <= pendingTermRelaunchUntil then
+        local targetWs = pendingTermTargetWs or "2"
         pendingTermRelaunchUntil = 0
+        pendingTermTargetWs = nil
         local oldId = pendingCloseOldTermId
         local oldPid = pendingCloseOldTermPid
         pendingCloseOldTermId = nil
         pendingCloseOldTermPid = nil
-        if w.workspace ~= "2" then
-            wm.dispatch("window", "move-to-workspace", e.id, "2")
+        if not w or w.workspace ~= targetWs then
+            wm.dispatch("window", "move-to-workspace", e.id, targetWs)
         end
-        wm.dispatch(cmd.switchWorkspace("2"))
+        wm.dispatch(cmd.switchWorkspace(targetWs))
         wm.dispatch("window", "focus", e.id)
         if oldId and oldId ~= e.id then
             closeGhosttySafely(oldId, oldPid, e.windows)
@@ -591,24 +604,32 @@ wm.on("window.open", function(e: ConfigWindowEdge)
     setTopBarBlank(e.shell, e.workspaceBar, true)
 end, { reads = WS_READS })
 
-local function autoLaunchForWorkspace(wsNum: string, cooldownSeconds: number?)
+local function autoLaunchForWorkspace(wsNum: string, cooldownSeconds: number?): boolean
     local now = os.clock()
     local cooldown = cooldownSeconds or 2.5
     if lastLaunchAt[wsNum] and (now - lastLaunchAt[wsNum]) < cooldown then
-        return
+        return false
     end
     lastLaunchAt[wsNum] = now
 
     if wsNum == "1" then
         wm.openApp("com.vivaldi.Vivaldi")
     elseif wsNum == "2" then
+        pendingYaziLaunchUntil = 0
+        pendingTermTargetWs = "2"
         pendingTermRelaunchUntil = os.clock() + 3.0
         wm.launch({ "/usr/bin/open", "-na", "Ghostty" })
     elseif wsNum == "3" then
+        pendingTermRelaunchUntil = 0
+        pendingTermTargetWs = nil
+        pendingCloseOldTermId = nil
+        pendingCloseOldTermPid = nil
+        pendingYaziLaunchUntil = os.clock() + 3.0
         wm.launch({ "/usr/bin/open", "-na", "Ghostty", "--args", "-e", "/opt/homebrew/bin/yazi" })
     elseif wsNum == "4" then
         wm.openApp("com.google.antigravity")
     end
+    return true
 end
 
 -- Auto-relaunch Ghostty when closing the last window on WS 2 (Term), matching Linux hypr-watch-window;
@@ -760,31 +781,36 @@ wm.keymap.set(MOD .. "K", function(ctx: ConfigContext)
 end, { reads = { "workspaces", "windows", "focusTarget", "details" }, label = "Focus Up / Stacked Prev" })
 wm.keymap.set(MOD .. "L", cmd.focus("right"), { label = "Focus Right" })
 
--- Move window/column (Left Cmd + Shift + h/j/k/l)
-wm.keymap.set(MOD_SHIFT .. "H", cmd.move("left"), { label = "Move Left" })
-wm.keymap.set(MOD_SHIFT .. "J", cmd.move("down"), { label = "Move Down" })
-wm.keymap.set(MOD_SHIFT .. "K", cmd.move("up"), { label = "Move Up" })
-wm.keymap.set(MOD_SHIFT .. "L", cmd.move("right"), { label = "Move Right" })
+-- Move/swap window tile or column (Left Cmd + Shift + h/j/k/l; uses moveColumn so Dwindle swaps
+-- tiles and Niri reorders columns instead of joining/consuming windows into one stacked group)
+wm.keymap.set(MOD_SHIFT .. "H", cmd.moveColumn("left"), { label = "Move Tile/Column Left" })
+wm.keymap.set(MOD_SHIFT .. "J", cmd.moveColumn("down"), { label = "Move Tile/Column Down" })
+wm.keymap.set(MOD_SHIFT .. "K", cmd.moveColumn("up"), { label = "Move Tile/Column Up" })
+wm.keymap.set(MOD_SHIFT .. "L", cmd.moveColumn("right"), { label = "Move Tile/Column Right" })
 
 -- Cycle windows within active workspace (Left Cmd + d / Shift + d)
 wm.keymap.set(MOD .. "D", cmd.focus("right"), { label = "Cycle Window Next" })
 wm.keymap.set(MOD_SHIFT .. "D", cmd.focus("left"), { label = "Cycle Window Prev" })
 
--- Column Tabbed Stack (Left Cmd + s), Dwindle Toggle Split / Niri 100%↔50% (Left Cmd + a), Instant 100% (Left Cmd + =)
-wm.keymap.set(MOD .. "S", cmd.toggleColumnTabbed(), { label = "Toggle Column Tabbed" })
+-- Toggle Stacked (Niri 100%) <-> Split (Dwindle) via Left Cmd + s (mirrors Linux Alt+s toggleStack),
+-- Left Cmd + a: toggle horizontal/vertical split in Dwindle, or exit Stacked (Niri) back to Split (Dwindle)
+wm.keymap.set(MOD .. "S", cmd.toggleWorkspaceLayout(), { label = "Toggle Stacked (Niri) / Split (Dwindle)" })
 wm.keymap.set(MOD .. "A", function(ctx: ConfigContext)
     local cur = findFocusedWorkspace(ctx.workspaces)
     if cur and cur.layout == "dwindle" then
         wm.dispatch(cmd.toggleSplit())
     else
-        wm.dispatch(cmd.cycleSize("forward"))
+        wm.dispatch(cmd.expandContainerToAvailablePrimarySpan())
+        wm.dispatch(cmd.setWorkspaceLayout("dwindle"))
     end
-end, { reads = { "workspaces", "details" }, label = "Toggle Split (Dwindle) / Cycle Width (Niri)" })
+end, { reads = { "workspaces", "details" }, label = "Toggle Split (Dwindle) / Exit Stacked to Split" })
 wm.keymap.set(MOD .. "Equal", cmd.toggleContainerFullPrimarySpan(), { label = "Toggle Full Width" })
 
--- Width Resize (Left Cmd + Ctrl + h / l mapped via LeftBracket / RightBracket for clean repeat)
+-- Width & Height Resize (Left Cmd + Ctrl + h/j/k/l mapped via [Shift+]LeftBracket / RightBracket for clean repeat)
 wm.keymap.set(MOD .. "LeftBracket", cmd.resize("horizontal", "shrink"), { repeatWhileHeld = true, label = "Shrink Width" })
 wm.keymap.set(MOD .. "RightBracket", cmd.resize("horizontal", "grow"), { repeatWhileHeld = true, label = "Grow Width" })
+wm.keymap.set(MOD_SHIFT .. "LeftBracket", cmd.resize("vertical", "shrink"), { repeatWhileHeld = true, label = "Shrink Height" })
+wm.keymap.set(MOD_SHIFT .. "RightBracket", cmd.resize("vertical", "grow"), { repeatWhileHeld = true, label = "Grow Height" })
 
 -- Left Cmd + f -> macOS native Fullscreen Space (direct AXFullScreen toggle on frontmost app;
 -- works reliably both entering from an OmniWM WS and exiting back from a native Fullscreen Space)
@@ -799,9 +825,10 @@ wm.keymap.set(MOD .. "Grave", function(ctx: ConfigContext)
     if focused and focused.bundleId == "com.mitchellh.ghostty" then
         if cur and cur.name == "2" and not isYaziWindow(focused)
             and countWindowsOnWorkspace("2", ctx.workspaces, ctx.windows) <= 1 then
-            pendingCloseOldTermId = focused.id
-            pendingCloseOldTermPid = focused.pid
-            autoLaunchForWorkspace("2", 0.5)
+            if autoLaunchForWorkspace("2", 0.5) then
+                pendingCloseOldTermId = focused.id
+                pendingCloseOldTermPid = focused.pid
+            end
             return
         end
         closeGhosttySafely(focused.id, focused.pid, ctx.windows)
@@ -812,8 +839,16 @@ wm.keymap.set(MOD .. "Grave", function(ctx: ConfigContext)
     end)
 end, { reads = WS_READS, label = "Close Focused Window" })
 
--- New Ghostty Terminal (Left Cmd + Return)
-wm.keymap.set(MOD .. "Return", wm.act.launch({ "/usr/bin/open", "-na", "Ghostty" }), { label = "New Ghostty Terminal" })
+-- New Ghostty Terminal (Left Cmd + Return) — always lands on the currently focused workspace
+wm.keymap.set(MOD .. "Return", function(ctx: ConfigContext)
+    local cur = findFocusedWorkspace(ctx.workspaces)
+    pendingYaziLaunchUntil = 0
+    pendingCloseOldTermId = nil
+    pendingCloseOldTermPid = nil
+    pendingTermTargetWs = if cur and cur.name ~= "" then cur.name else "2"
+    pendingTermRelaunchUntil = os.clock() + 3.0
+    wm.launch({ "/usr/bin/open", "-na", "Ghostty" })
+end, { reads = { "workspaces", "details" }, label = "New Ghostty Terminal" })
 
 -- Overview (Left Cmd + o), Quake Terminal (Left Cmd + n), Scratchpad Slot 1 (Left Cmd + / & Shift + /)
 wm.keymap.set(MOD .. "O", cmd.toggleOverview(), { label = "Toggle Overview" })

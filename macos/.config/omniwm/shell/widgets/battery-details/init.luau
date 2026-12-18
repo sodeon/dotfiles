@@ -15,7 +15,7 @@ function render(ctx)
         help = state.percent,
         look.text{
             text = label,
-            size = 13 * scale,
+            size = 14 * scale,
             weight = "medium",
             color = state.tint,
         },

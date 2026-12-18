@@ -53,6 +53,7 @@ background = #000000
 # resize-overlay-duration = 4s 200ms
 
 cursor-style-blink = false
+resize-overlay = never
 macos-option-as-alt = left
 macos-titlebar-style = hidden
 window-decoration = none

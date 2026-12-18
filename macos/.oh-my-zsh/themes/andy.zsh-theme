@@ -7,24 +7,7 @@ local ret_status="%(?::%{$fg_bold[blue]%} )"
 # local ret_status="%(?::%{$fg_bold[red]%}➜ )"
 #local ret_status="%(?:%{$FG[247]%}➜ :%{$fg_bold[red]%}➜ )"
 
-# Compact 1a path bar with >=40% screen width (52-col floor on MBA, 40% on wider displays,
-# clamped to COLUMNS-2 so it never wraps/overflows when shrinking from 100% -> 50% width).
-autoload -Uz add-zsh-hook
-_andy_update_bar() {
-    local p="${(%):-%~}"
-    local target=$(( COLUMNS * 40 / 100 ))
-    (( target < 52 )) && target=52
-    (( target > COLUMNS - 2 )) && target=$(( COLUMNS - 2 ))
-    local pad=$(( target - ${#p} ))
-    (( pad < 1 )) && pad=1
-    _andy_bar_pad="${(l:${pad}:: :)}"
-}
-add-zsh-hook precmd _andy_update_bar
-_andy_update_bar
-
-local _bar_bg=$'\e[48;5;234m'
-local _bar_end=$'\e[0m'
-PROMPT=$'\n'"%{${_bar_bg}%} ${ret_status}%{\$fg[yellow]%}%~\${_andy_bar_pad}%{${_bar_end}%}
+PROMPT=$'\n'"${ret_status}%{\$fg[yellow]%}%~%{\$reset_color%}
 %{\$fg[white]%}%{\$reset_color%} "
 #╭─${ret_status}%{$fg[yellow]%}%~%{$reset_color%}
 #╰─%{$fg[$CARETCOLOR]%}%{$reset_color%}'

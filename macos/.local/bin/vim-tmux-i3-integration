@@ -77,9 +77,14 @@ focus() {
 move() {
     local dir="$1"
     if [[ -n "${TMUX-}" ]] && exists_another_pane_in_direction "$dir"; then
-        return 0
+        case "$dir" in
+            left)  tmux swap-pane -d -t '{left-of}'  >/dev/null 2>&1 || true ;;
+            down)  tmux swap-pane -d -t '{down-of}'  >/dev/null 2>&1 || true ;;
+            up)    tmux swap-pane -d -t '{up-of}'    >/dev/null 2>&1 || true ;;
+            right) tmux swap-pane -d -t '{right-of}' >/dev/null 2>&1 || true ;;
+        esac
     elif omni_ready; then
-        "$OMNI_CTL" command move "$dir" >/dev/null 2>&1 || true
+        "$OMNI_CTL" command move-column "$dir" >/dev/null 2>&1 || true
     fi
 }
 
