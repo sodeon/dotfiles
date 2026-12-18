@@ -288,6 +288,10 @@ final class VivaldiAXController {
         }
     }
 
+    private let clearLock = NSLock()
+    private var isClearing = false
+    var lastClearSummary = "none"
+
     private func ncWindows(_ axApp: AXUIElement) -> [AXUIElement] {
         var winsObj: AnyObject?
         if AXUIElementCopyAttributeValue(axApp, kAXWindowsAttribute as CFString, &winsObj) == .success,
@@ -297,9 +301,10 @@ final class VivaldiAXController {
         return []
     }
 
+    // True ONLY when the Notification Center side drawer itself is open (not merely a floating alert banner).
     private func isNCDrawerOpen(_ wins: [AXUIElement]) -> Bool {
         func hasDrawerMarker(_ el: AXUIElement, depth: Int) -> Bool {
-            if depth > 14 { return false }
+            if depth > 12 { return false }
             var roleObj: AnyObject?; var titleObj: AnyObject?; var descObj: AnyObject?; var idObj: AnyObject?
             AXUIElementCopyAttributeValue(el, kAXRoleAttribute as CFString, &roleObj)
             AXUIElementCopyAttributeValue(el, kAXTitleAttribute as CFString, &titleObj)
@@ -309,12 +314,13 @@ final class VivaldiAXController {
             let t = ((titleObj as? String) ?? "").lowercased()
             let d = ((descObj as? String) ?? "").lowercased()
             let ident = ((idObj as? String) ?? "").lowercased()
-            if role == "AXButton" && (t.contains("edit widgets") || d.contains("edit widgets")
-                || t.contains("編輯小工具") || d.contains("編輯小工具")
-                || t == "clear all" || d == "clear all" || t == "全部清除" || d == "全部清除") {
+            if ident == "widget-editor-button" || ident == "xmark" {
                 return true
             }
-            if ident.contains("widget") || ident.contains("nc-drawer") {
+            if (role == "AXButton" || role == "AXMenuButton") && (t.contains("edit widgets") || d.contains("edit widgets")
+                || t.contains("編輯小工具") || d.contains("編輯小工具")
+                || t.contains("clear notifications") || d.contains("clear notifications")
+                || t == "clear all" || d == "clear all" || t == "全部清除" || d == "全部清除") {
                 return true
             }
             var chObj: AnyObject?
@@ -384,7 +390,7 @@ final class VivaldiAXController {
         return cleared
     }
 
-    private func sweepNCWindows(_ axApp: AXUIElement, maxPasses: Int = 6) -> Int {
+    private func sweepNCWindows(_ axApp: AXUIElement, maxPasses: Int = 10) -> Int {
         var total = 0
         for _ in 0..<maxPasses {
             let wins = ncWindows(axApp)
@@ -395,37 +401,51 @@ final class VivaldiAXController {
             }
             total += passCleared
             if passCleared == 0 { break }
-            usleep(180_000)
+            usleep(220_000)
         }
         return total
     }
 
     func clearAllNotifications() {
+        clearLock.lock()
+        if isClearing {
+            clearLock.unlock()
+            return
+        }
+        isClearing = true
+        clearLock.unlock()
+        defer {
+            clearLock.lock()
+            isClearing = false
+            clearLock.unlock()
+        }
+
         guard let ncApp = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.notificationcenterui").first else {
             return
         }
         let axApp = AXUIElementCreateApplication(ncApp.processIdentifier)
 
         // Pass 1: Immediately clear any floating alerts/banners already exposed in AXWindows (e.g. AXNotificationCenterAlert)
-        _ = sweepNCWindows(axApp, maxPasses: 4)
+        let p1 = sweepNCWindows(axApp, maxPasses: 4)
 
-        // Pass 2: Open Notification Center drawer via Fn+N to sweep stacked/stored notifications, then close if we opened it.
-        // After Pass 1 clears floating alerts, any remaining AXWindow means the drawer was already open.
-        let drawerWasOpen = !ncWindows(axApp).isEmpty || isNCDrawerOpen(ncWindows(axApp))
+        // Pass 2: Open Notification Center drawer via Fn+N (ONLY check drawer markers, never !ncWindows.isEmpty)
+        let drawerWasOpen = isNCDrawerOpen(ncWindows(axApp))
         var weOpenedDrawer = false
         if !drawerWasOpen {
             toggleNotifications()
             weOpenedDrawer = true
-            for _ in 0..<20 {
+            for _ in 0..<25 {
                 usleep(40_000)
-                if !ncWindows(axApp).isEmpty { break }
+                if isNCDrawerOpen(ncWindows(axApp)) { break }
             }
-            usleep(180_000)
+            // Wait for SwiftUI Notification Center list & stacks to finish populating
+            usleep(320_000)
         }
 
-        _ = sweepNCWindows(axApp, maxPasses: 6)
+        let p2 = sweepNCWindows(axApp, maxPasses: 10)
+        lastClearSummary = "p1=\(p1),p2=\(p2),opened=\(weOpenedDrawer)"
 
-        if weOpenedDrawer && !ncWindows(axApp).isEmpty {
+        if weOpenedDrawer && isNCDrawerOpen(ncWindows(axApp)) {
             toggleNotifications()
         }
     }
@@ -906,7 +926,7 @@ while true {
         case "perf-once":
             reply = perfMonitor.sampleOnceSync()
         case "status":
-            reply = "trusted=\(AXIsProcessTrusted()) hidden=\(controller.isUIHidden()) nativeFs=\(controller.isVivaldiNativeFullscreen()) pid=\(getpid())\n"
+            reply = "trusted=\(AXIsProcessTrusted()) hidden=\(controller.isUIHidden()) nativeFs=\(controller.isVivaldiNativeFullscreen()) clears=\(controller.lastClearSummary) pid=\(getpid())\n"
         default:
             reply = "unknown\n"
         }

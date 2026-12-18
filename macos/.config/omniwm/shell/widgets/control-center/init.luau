@@ -950,12 +950,20 @@ local function notificationsPanel(ctx, L: DashLayout)
     local busy = value and ((value.action and value.action.state == "pending") or (value.dismissAll and value.dismissAll.active))
     local pages = math.max(1, math.ceil(#items / PAGE))
     local page = math.clamp(ctx.state.page or 1, 1, pages)
+    local clearing = (ctx.state.clearingUntil or 0) > (ctx.data.seconds or 0)
+    if #items == 0 and clearing then
+        ctx.state.clearingUntil = 0
+        clearing = false
+    end
     local headerTitle = if #items > 0 then string.format("Notifications (%d)", #items) else "Notifications"
     local header = ui.row{ w = L.notifW, gap = 4,
         dashHeading(headerTitle),
         ui.box{ grow = 1 },
-        nButton("Clear All",
-            if #items > 0 then function() omniwm.invokeFlexCommand("clear-all-notifications") end else nil),
+        nButton(if clearing then "Clearing…" else "Clear All",
+            if #items > 0 and not clearing then function()
+                ctx.state.clearingUntil = (ctx.data.seconds or 0) + 3
+                omniwm.invokeFlexCommand("clear-all-notifications")
+            end else nil),
         nButton("Native", function() omniwm.invokeFlexCommand("open-native-notifications") end),
         nButton("Settings", "notifications settings") }
 
