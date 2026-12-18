@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Back up live macOS configs from $HOME into ~/code/dotfiles/macos and ~/code/private-dotfiles/macos.
+#
+# Usage:
+#   backup-dotfiles [--dry-run] [--diff]
+
+PUBLIC_DIR="$HOME/code/dotfiles/macos"
+PRIVATE_DIR="$HOME/code/private-dotfiles/macos"
+
+"$PUBLIC_DIR/backup.sh" "$@"
+echo "Public dotfiles synced -> $PUBLIC_DIR"
+
+if [[ -x "$PRIVATE_DIR/backup.sh" ]]; then
+	"$PRIVATE_DIR/backup.sh" "$@"
+	echo "Private dotfiles synced -> $PRIVATE_DIR"
+fi

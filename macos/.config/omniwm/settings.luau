@@ -156,7 +156,7 @@ local settings: OmniWMSettings = {
     },
 
     -- Clear default Option+... hotkeys so Ghostty/Vim/tmux Left Option+hjkl & macOS shortcuts stay clean;
-    -- all active hotkeys are defined in init.luau and triggered via Karabiner's Right Cmd / Tab layers.
+    -- all active hotkeys are defined in init.luau and triggered via Karabiner's Left Cmd layer.
     hotkeys = {},
 }
 

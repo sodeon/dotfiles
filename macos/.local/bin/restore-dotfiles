@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Restore tracked macOS configs from ~/code/dotfiles/macos and ~/code/private-dotfiles/macos to $HOME.
+#
+# Usage:
+#   restore-dotfiles [--dry-run] [--diff]
+
+PUBLIC_DIR="$HOME/code/dotfiles/macos"
+PRIVATE_DIR="$HOME/code/private-dotfiles/macos"
+
+"$PUBLIC_DIR/restore.sh" "$@"
+echo "Public dotfiles restored from $PUBLIC_DIR"
+
+if [[ -x "$PRIVATE_DIR/restore.sh" ]]; then
+	"$PRIVATE_DIR/restore.sh" "$@"
+	echo "Private dotfiles restored from $PRIVATE_DIR"
+fi

@@ -39,6 +39,9 @@ require("yamb"):setup {
 	keys = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ",
 }
 
+-- Hide macOS .DS_Store files while keeping show_hidden = true
+require("hide-ds-store"):setup()
+
 -- Remove outer left/right terminal edge padding, row pill padding & file icons (like Ranger); keep 1-col gap between panes
 function Entity:padding() return "" end
 function Entity:icon() return "" end

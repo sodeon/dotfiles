@@ -137,14 +137,44 @@ bindkey '\e,' copy-earlier-word
 # Added by Antigravity CLI installer
 export PATH="$HOME/.local/bin:$PATH"
 
-# OmniWM: let Alt+h/j/k/l (sent by Right Cmd / Tab + h/j/k/l in Ghostty) cross into OmniWM from bare zsh
+# OmniWM: let Alt+h/j/k/l (sent by Left Cmd + h/j/k/l in Ghostty) cross into OmniWM from bare zsh
 if [[ -o interactive ]]; then
     _omniwm_focus() {
-        local sock="${OMNIWM_SOCKET:-$HOME/Library/Application Support/com.barut.OmniWM/ipc.sock}"
-        [[ -S "$sock" ]] && /opt/homebrew/bin/omniwmctl command focus "$1" >/dev/null 2>&1
+        if [[ -x "$HOME/.local/bin/vim-tmux-i3-integration" ]]; then
+            "$HOME/.local/bin/vim-tmux-i3-integration" focus "$1" >/dev/null 2>&1
+        else
+            local sock="${OMNIWM_SOCKET:-$HOME/Library/Application Support/com.barut.OmniWM/ipc.sock}"
+            [[ -S "$sock" ]] && /opt/homebrew/bin/omniwmctl command focus "$1" >/dev/null 2>&1
+        fi
     }
     _omniwm_focus_l() { _omniwm_focus left; };  zle -N _omniwm_focus_l; bindkey '\eh' _omniwm_focus_l
     _omniwm_focus_j() { _omniwm_focus down; };  zle -N _omniwm_focus_j; bindkey '\ej' _omniwm_focus_j
     _omniwm_focus_k() { _omniwm_focus up; };    zle -N _omniwm_focus_k; bindkey '\ek' _omniwm_focus_k
     _omniwm_focus_r() { _omniwm_focus right; }; zle -N _omniwm_focus_r; bindkey '\el' _omniwm_focus_r
+
+    # When exiting (exit / Ctrl+D) the last top-level Ghostty on WS 2 (Term), spawn the replacement
+    # BEFORE this shell exits so macOS never activates another app / flashes another workspace.
+    if [[ -z "${TMUX-}" && "${TERM_PROGRAM-}" == "ghostty" && "${SHLVL:-1}" -eq 1 ]]; then
+        _omniwm_term_pre_exit() {
+            local sock="${OMNIWM_SOCKET:-$HOME/Library/Application Support/com.barut.OmniWM/ipc.sock}"
+            [[ -S "$sock" && -x /opt/homebrew/bin/omniwmctl ]] || return 0
+            local row ws counts
+            row="$(/opt/homebrew/bin/omniwmctl query workspaces --focused --fields raw-name,window-counts --format tsv 2>/dev/null | tail -n 1)"
+            ws="${${(s:	:)row}[2]}"
+            counts="${${(s:	:)row}[7]}"
+            if [[ "$ws" == "2" && "$counts" == *"total=1,"* ]]; then
+                /usr/bin/open -na Ghostty >/dev/null 2>&1
+                local i=0
+                while (( i < 15 )); do
+                    sleep 0.03
+                    row="$(/opt/homebrew/bin/omniwmctl query workspaces --workspace 2 --fields raw-name,window-counts --format tsv 2>/dev/null | tail -n 1)"
+                    counts="${${(s:	:)row}[7]}"
+                    [[ "$counts" != *"total=1,"* && "$counts" != *"total=0,"* ]] && break
+                    (( i++ ))
+                done
+            fi
+        }
+        autoload -Uz add-zsh-hook
+        add-zsh-hook zshexit _omniwm_term_pre_exit
+    fi
 fi

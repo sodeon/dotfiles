@@ -2340,15 +2340,15 @@
                         ]
                     },
                     {
-                        "description": "Right Command Window Manager Layer (OmniWM Trial — Full OmniWM, Tap Right Cmd = Caps Lock)",
+                        "description": "Left Command Window Manager Layer (OmniWM — Full OmniWM, Tap Left Cmd = MRU)",
                         "manipulators": [
                             {
-                                "description": "RightCmd+Shift+1 -> Move to WS 1",
+                                "description": "LeftCmd+Shift+1 -> Move to WS 1",
                                 "from": {
                                     "key_code": "1",
                                     "modifiers": {
                                         "mandatory": [
-                                            "right_command",
+                                            "left_command",
                                             "shift"
                                         ],
                                         "optional": [
@@ -2367,10 +2367,17 @@
                                         ]
                                     }
                                 ],
-                                "type": "basic"
+                                "type": "basic",
+                                "conditions": [
+                                    {
+                                        "name": "caps_layer",
+                                        "type": "variable_unless",
+                                        "value": 1
+                                    }
+                                ]
                             },
                             {
-                                "description": "RightCmd+1 -> Switch/Launch WS 1",
+                                "description": "LeftCmd+1 -> Switch/Launch WS 1",
                                 "from": {
                                     "key_code": "1",
                                     "modifiers": {
@@ -2378,7 +2385,7 @@
                                             "caps_lock"
                                         ],
                                         "mandatory": [
-                                            "right_command"
+                                            "left_command"
                                         ]
                                     }
                                 },
@@ -2392,15 +2399,22 @@
                                         ]
                                     }
                                 ],
-                                "type": "basic"
+                                "type": "basic",
+                                "conditions": [
+                                    {
+                                        "name": "caps_layer",
+                                        "type": "variable_unless",
+                                        "value": 1
+                                    }
+                                ]
                             },
                             {
-                                "description": "RightCmd+Shift+2 -> Move to WS 2",
+                                "description": "LeftCmd+Shift+2 -> Move to WS 2",
                                 "from": {
                                     "key_code": "2",
                                     "modifiers": {
                                         "mandatory": [
-                                            "right_command",
+                                            "left_command",
                                             "shift"
                                         ],
                                         "optional": [
@@ -2419,10 +2433,17 @@
                                         ]
                                     }
                                 ],
-                                "type": "basic"
+                                "type": "basic",
+                                "conditions": [
+                                    {
+                                        "name": "caps_layer",
+                                        "type": "variable_unless",
+                                        "value": 1
+                                    }
+                                ]
                             },
                             {
-                                "description": "RightCmd+2 -> Switch/Launch WS 2",
+                                "description": "LeftCmd+2 -> Switch/Launch WS 2",
                                 "from": {
                                     "key_code": "2",
                                     "modifiers": {
@@ -2430,7 +2451,7 @@
                                             "caps_lock"
                                         ],
                                         "mandatory": [
-                                            "right_command"
+                                            "left_command"
                                         ]
                                     }
                                 },
@@ -2444,15 +2465,22 @@
                                         ]
                                     }
                                 ],
-                                "type": "basic"
+                                "type": "basic",
+                                "conditions": [
+                                    {
+                                        "name": "caps_layer",
+                                        "type": "variable_unless",
+                                        "value": 1
+                                    }
+                                ]
                             },
                             {
-                                "description": "RightCmd+Shift+3 -> Move to WS 3",
+                                "description": "LeftCmd+Shift+3 -> Move to WS 3",
                                 "from": {
                                     "key_code": "3",
                                     "modifiers": {
                                         "mandatory": [
-                                            "right_command",
+                                            "left_command",
                                             "shift"
                                         ],
                                         "optional": [
@@ -2471,10 +2499,17 @@
                                         ]
                                     }
                                 ],
-                                "type": "basic"
+                                "type": "basic",
+                                "conditions": [
+                                    {
+                                        "name": "caps_layer",
+                                        "type": "variable_unless",
+                                        "value": 1
+                                    }
+                                ]
                             },
                             {
-                                "description": "RightCmd+3 -> Switch/Launch WS 3",
+                                "description": "LeftCmd+3 -> Switch/Launch WS 3",
                                 "from": {
                                     "key_code": "3",
                                     "modifiers": {
@@ -2482,7 +2517,7 @@
                                             "caps_lock"
                                         ],
                                         "mandatory": [
-                                            "right_command"
+                                            "left_command"
                                         ]
                                     }
                                 },
@@ -2496,15 +2531,22 @@
                                         ]
                                     }
                                 ],
-                                "type": "basic"
+                                "type": "basic",
+                                "conditions": [
+                                    {
+                                        "name": "caps_layer",
+                                        "type": "variable_unless",
+                                        "value": 1
+                                    }
+                                ]
                             },
                             {
-                                "description": "RightCmd+Shift+4 -> Move to WS 4",
+                                "description": "LeftCmd+Shift+4 -> Move to WS 4",
                                 "from": {
                                     "key_code": "4",
                                     "modifiers": {
                                         "mandatory": [
-                                            "right_command",
+                                            "left_command",
                                             "shift"
                                         ],
                                         "optional": [
@@ -2523,10 +2565,17 @@
                                         ]
                                     }
                                 ],
-                                "type": "basic"
+                                "type": "basic",
+                                "conditions": [
+                                    {
+                                        "name": "caps_layer",
+                                        "type": "variable_unless",
+                                        "value": 1
+                                    }
+                                ]
                             },
                             {
-                                "description": "RightCmd+4 -> Switch/Launch WS 4",
+                                "description": "LeftCmd+4 -> Switch/Launch WS 4",
                                 "from": {
                                     "key_code": "4",
                                     "modifiers": {
@@ -2534,7 +2583,7 @@
                                             "caps_lock"
                                         ],
                                         "mandatory": [
-                                            "right_command"
+                                            "left_command"
                                         ]
                                     }
                                 },
@@ -2548,15 +2597,22 @@
                                         ]
                                     }
                                 ],
-                                "type": "basic"
+                                "type": "basic",
+                                "conditions": [
+                                    {
+                                        "name": "caps_layer",
+                                        "type": "variable_unless",
+                                        "value": 1
+                                    }
+                                ]
                             },
                             {
-                                "description": "RightCmd+Shift+5 -> Move to WS 5",
+                                "description": "LeftCmd+Shift+5 -> Move to WS 5",
                                 "from": {
                                     "key_code": "5",
                                     "modifiers": {
                                         "mandatory": [
-                                            "right_command",
+                                            "left_command",
                                             "shift"
                                         ],
                                         "optional": [
@@ -2575,10 +2631,17 @@
                                         ]
                                     }
                                 ],
-                                "type": "basic"
+                                "type": "basic",
+                                "conditions": [
+                                    {
+                                        "name": "caps_layer",
+                                        "type": "variable_unless",
+                                        "value": 1
+                                    }
+                                ]
                             },
                             {
-                                "description": "RightCmd+5 -> Switch/Launch WS 5",
+                                "description": "LeftCmd+5 -> Switch/Launch WS 5",
                                 "from": {
                                     "key_code": "5",
                                     "modifiers": {
@@ -2586,7 +2649,7 @@
                                             "caps_lock"
                                         ],
                                         "mandatory": [
-                                            "right_command"
+                                            "left_command"
                                         ]
                                     }
                                 },
@@ -2600,15 +2663,22 @@
                                         ]
                                     }
                                 ],
-                                "type": "basic"
+                                "type": "basic",
+                                "conditions": [
+                                    {
+                                        "name": "caps_layer",
+                                        "type": "variable_unless",
+                                        "value": 1
+                                    }
+                                ]
                             },
                             {
-                                "description": "RightCmd+Shift+6 -> Move to WS 6",
+                                "description": "LeftCmd+Shift+6 -> Move to WS 6",
                                 "from": {
                                     "key_code": "6",
                                     "modifiers": {
                                         "mandatory": [
-                                            "right_command",
+                                            "left_command",
                                             "shift"
                                         ],
                                         "optional": [
@@ -2627,10 +2697,17 @@
                                         ]
                                     }
                                 ],
-                                "type": "basic"
+                                "type": "basic",
+                                "conditions": [
+                                    {
+                                        "name": "caps_layer",
+                                        "type": "variable_unless",
+                                        "value": 1
+                                    }
+                                ]
                             },
                             {
-                                "description": "RightCmd+6 -> Switch/Launch WS 6",
+                                "description": "LeftCmd+6 -> Switch/Launch WS 6",
                                 "from": {
                                     "key_code": "6",
                                     "modifiers": {
@@ -2638,7 +2715,7 @@
                                             "caps_lock"
                                         ],
                                         "mandatory": [
-                                            "right_command"
+                                            "left_command"
                                         ]
                                     }
                                 },
@@ -2652,15 +2729,22 @@
                                         ]
                                     }
                                 ],
-                                "type": "basic"
+                                "type": "basic",
+                                "conditions": [
+                                    {
+                                        "name": "caps_layer",
+                                        "type": "variable_unless",
+                                        "value": 1
+                                    }
+                                ]
                             },
                             {
-                                "description": "RightCmd+Shift+7 -> Move to WS 7",
+                                "description": "LeftCmd+Shift+7 -> Move to WS 7",
                                 "from": {
                                     "key_code": "7",
                                     "modifiers": {
                                         "mandatory": [
-                                            "right_command",
+                                            "left_command",
                                             "shift"
                                         ],
                                         "optional": [
@@ -2679,10 +2763,17 @@
                                         ]
                                     }
                                 ],
-                                "type": "basic"
+                                "type": "basic",
+                                "conditions": [
+                                    {
+                                        "name": "caps_layer",
+                                        "type": "variable_unless",
+                                        "value": 1
+                                    }
+                                ]
                             },
                             {
-                                "description": "RightCmd+7 -> Switch/Launch WS 7",
+                                "description": "LeftCmd+7 -> Switch/Launch WS 7",
                                 "from": {
                                     "key_code": "7",
                                     "modifiers": {
@@ -2690,7 +2781,7 @@
                                             "caps_lock"
                                         ],
                                         "mandatory": [
-                                            "right_command"
+                                            "left_command"
                                         ]
                                     }
                                 },
@@ -2704,15 +2795,22 @@
                                         ]
                                     }
                                 ],
-                                "type": "basic"
+                                "type": "basic",
+                                "conditions": [
+                                    {
+                                        "name": "caps_layer",
+                                        "type": "variable_unless",
+                                        "value": 1
+                                    }
+                                ]
                             },
                             {
-                                "description": "RightCmd+Shift+8 -> Move to WS 8",
+                                "description": "LeftCmd+Shift+8 -> Move to WS 8",
                                 "from": {
                                     "key_code": "8",
                                     "modifiers": {
                                         "mandatory": [
-                                            "right_command",
+                                            "left_command",
                                             "shift"
                                         ],
                                         "optional": [
@@ -2731,10 +2829,17 @@
                                         ]
                                     }
                                 ],
-                                "type": "basic"
+                                "type": "basic",
+                                "conditions": [
+                                    {
+                                        "name": "caps_layer",
+                                        "type": "variable_unless",
+                                        "value": 1
+                                    }
+                                ]
                             },
                             {
-                                "description": "RightCmd+8 -> Switch/Launch WS 8",
+                                "description": "LeftCmd+8 -> Switch/Launch WS 8",
                                 "from": {
                                     "key_code": "8",
                                     "modifiers": {
@@ -2742,7 +2847,7 @@
                                             "caps_lock"
                                         ],
                                         "mandatory": [
-                                            "right_command"
+                                            "left_command"
                                         ]
                                     }
                                 },
@@ -2756,15 +2861,22 @@
                                         ]
                                     }
                                 ],
-                                "type": "basic"
+                                "type": "basic",
+                                "conditions": [
+                                    {
+                                        "name": "caps_layer",
+                                        "type": "variable_unless",
+                                        "value": 1
+                                    }
+                                ]
                             },
                             {
-                                "description": "RightCmd+Shift+9 -> Move to WS 9",
+                                "description": "LeftCmd+Shift+9 -> Move to WS 9",
                                 "from": {
                                     "key_code": "9",
                                     "modifiers": {
                                         "mandatory": [
-                                            "right_command",
+                                            "left_command",
                                             "shift"
                                         ],
                                         "optional": [
@@ -2783,10 +2895,17 @@
                                         ]
                                     }
                                 ],
-                                "type": "basic"
+                                "type": "basic",
+                                "conditions": [
+                                    {
+                                        "name": "caps_layer",
+                                        "type": "variable_unless",
+                                        "value": 1
+                                    }
+                                ]
                             },
                             {
-                                "description": "RightCmd+9 -> Switch/Launch WS 9",
+                                "description": "LeftCmd+9 -> Switch/Launch WS 9",
                                 "from": {
                                     "key_code": "9",
                                     "modifiers": {
@@ -2794,7 +2913,7 @@
                                             "caps_lock"
                                         ],
                                         "mandatory": [
-                                            "right_command"
+                                            "left_command"
                                         ]
                                     }
                                 },
@@ -2808,10 +2927,17 @@
                                         ]
                                     }
                                 ],
-                                "type": "basic"
+                                "type": "basic",
+                                "conditions": [
+                                    {
+                                        "name": "caps_layer",
+                                        "type": "variable_unless",
+                                        "value": 1
+                                    }
+                                ]
                             },
                             {
-                                "description": "RightCmd+- -> Previous non-empty WS",
+                                "description": "LeftCmd+- -> Previous non-empty WS",
                                 "from": {
                                     "key_code": "hyphen",
                                     "modifiers": {
@@ -2819,7 +2945,7 @@
                                             "caps_lock"
                                         ],
                                         "mandatory": [
-                                            "right_command"
+                                            "left_command"
                                         ]
                                     }
                                 },
@@ -2833,10 +2959,22 @@
                                         ]
                                     }
                                 ],
-                                "type": "basic"
+                                "type": "basic",
+                                "conditions": [
+                                    {
+                                        "name": "caps_layer",
+                                        "type": "variable_unless",
+                                        "value": 1
+                                    }
+                                ]
                             },
                             {
                                 "conditions": [
+                                    {
+                                        "name": "caps_layer",
+                                        "type": "variable_unless",
+                                        "value": 1
+                                    },
                                     {
                                         "bundle_identifiers": [
                                             "^com\\.mitchellh\\.ghostty$",
@@ -2845,12 +2983,12 @@
                                         "type": "frontmost_application_if"
                                     }
                                 ],
-                                "description": "RightCmd+Ctrl+h (Ghostty/MacVim) -> M-C-h for Vim/tmux resize",
+                                "description": "LeftCmd+Ctrl+h (Ghostty/MacVim) -> M-C-h for Vim/tmux resize",
                                 "from": {
                                     "key_code": "h",
                                     "modifiers": {
                                         "mandatory": [
-                                            "right_command",
+                                            "left_command",
                                             "control"
                                         ],
                                         "optional": [
@@ -2872,6 +3010,11 @@
                             {
                                 "conditions": [
                                     {
+                                        "name": "caps_layer",
+                                        "type": "variable_unless",
+                                        "value": 1
+                                    },
+                                    {
                                         "bundle_identifiers": [
                                             "^com\\.mitchellh\\.ghostty$",
                                             "^org\\.vim\\.MacVim$"
@@ -2879,12 +3022,12 @@
                                         "type": "frontmost_application_if"
                                     }
                                 ],
-                                "description": "RightCmd+Ctrl+j (Ghostty/MacVim) -> M-C-j for Vim/tmux resize",
+                                "description": "LeftCmd+Ctrl+j (Ghostty/MacVim) -> M-C-j for Vim/tmux resize",
                                 "from": {
                                     "key_code": "j",
                                     "modifiers": {
                                         "mandatory": [
-                                            "right_command",
+                                            "left_command",
                                             "control"
                                         ],
                                         "optional": [
@@ -2906,6 +3049,11 @@
                             {
                                 "conditions": [
                                     {
+                                        "name": "caps_layer",
+                                        "type": "variable_unless",
+                                        "value": 1
+                                    },
+                                    {
                                         "bundle_identifiers": [
                                             "^com\\.mitchellh\\.ghostty$",
                                             "^org\\.vim\\.MacVim$"
@@ -2913,12 +3061,12 @@
                                         "type": "frontmost_application_if"
                                     }
                                 ],
-                                "description": "RightCmd+Ctrl+k (Ghostty/MacVim) -> M-C-k for Vim/tmux resize",
+                                "description": "LeftCmd+Ctrl+k (Ghostty/MacVim) -> M-C-k for Vim/tmux resize",
                                 "from": {
                                     "key_code": "k",
                                     "modifiers": {
                                         "mandatory": [
-                                            "right_command",
+                                            "left_command",
                                             "control"
                                         ],
                                         "optional": [
@@ -2940,6 +3088,11 @@
                             {
                                 "conditions": [
                                     {
+                                        "name": "caps_layer",
+                                        "type": "variable_unless",
+                                        "value": 1
+                                    },
+                                    {
                                         "bundle_identifiers": [
                                             "^com\\.mitchellh\\.ghostty$",
                                             "^org\\.vim\\.MacVim$"
@@ -2947,12 +3100,12 @@
                                         "type": "frontmost_application_if"
                                     }
                                 ],
-                                "description": "RightCmd+Ctrl+l (Ghostty/MacVim) -> M-C-l for Vim/tmux resize",
+                                "description": "LeftCmd+Ctrl+l (Ghostty/MacVim) -> M-C-l for Vim/tmux resize",
                                 "from": {
                                     "key_code": "l",
                                     "modifiers": {
                                         "mandatory": [
-                                            "right_command",
+                                            "left_command",
                                             "control"
                                         ],
                                         "optional": [
@@ -2974,6 +3127,11 @@
                             {
                                 "conditions": [
                                     {
+                                        "name": "caps_layer",
+                                        "type": "variable_unless",
+                                        "value": 1
+                                    },
+                                    {
                                         "bundle_identifiers": [
                                             "^com\\.mitchellh\\.ghostty$",
                                             "^org\\.vim\\.MacVim$"
@@ -2981,12 +3139,12 @@
                                         "type": "frontmost_application_unless"
                                     }
                                 ],
-                                "description": "RightCmd+Ctrl+h -> OmniWM shrink width",
+                                "description": "LeftCmd+Ctrl+h -> OmniWM shrink width",
                                 "from": {
                                     "key_code": "h",
                                     "modifiers": {
                                         "mandatory": [
-                                            "right_command",
+                                            "left_command",
                                             "control"
                                         ],
                                         "optional": [
@@ -3009,6 +3167,11 @@
                             {
                                 "conditions": [
                                     {
+                                        "name": "caps_layer",
+                                        "type": "variable_unless",
+                                        "value": 1
+                                    },
+                                    {
                                         "bundle_identifiers": [
                                             "^com\\.mitchellh\\.ghostty$",
                                             "^org\\.vim\\.MacVim$"
@@ -3016,12 +3179,12 @@
                                         "type": "frontmost_application_unless"
                                     }
                                 ],
-                                "description": "RightCmd+Ctrl+l -> OmniWM grow width",
+                                "description": "LeftCmd+Ctrl+l -> OmniWM grow width",
                                 "from": {
                                     "key_code": "l",
                                     "modifiers": {
                                         "mandatory": [
-                                            "right_command",
+                                            "left_command",
                                             "control"
                                         ],
                                         "optional": [
@@ -3042,12 +3205,12 @@
                                 "type": "basic"
                             },
                             {
-                                "description": "RightCmd+Shift+h -> OmniWM move",
+                                "description": "LeftCmd+Shift+h -> OmniWM move",
                                 "from": {
                                     "key_code": "h",
                                     "modifiers": {
                                         "mandatory": [
-                                            "right_command",
+                                            "left_command",
                                             "shift"
                                         ],
                                         "optional": [
@@ -3066,15 +3229,22 @@
                                         ]
                                     }
                                 ],
-                                "type": "basic"
+                                "type": "basic",
+                                "conditions": [
+                                    {
+                                        "name": "caps_layer",
+                                        "type": "variable_unless",
+                                        "value": 1
+                                    }
+                                ]
                             },
                             {
-                                "description": "RightCmd+Shift+j -> OmniWM move",
+                                "description": "LeftCmd+Shift+j -> OmniWM move",
                                 "from": {
                                     "key_code": "j",
                                     "modifiers": {
                                         "mandatory": [
-                                            "right_command",
+                                            "left_command",
                                             "shift"
                                         ],
                                         "optional": [
@@ -3093,15 +3263,22 @@
                                         ]
                                     }
                                 ],
-                                "type": "basic"
+                                "type": "basic",
+                                "conditions": [
+                                    {
+                                        "name": "caps_layer",
+                                        "type": "variable_unless",
+                                        "value": 1
+                                    }
+                                ]
                             },
                             {
-                                "description": "RightCmd+Shift+k -> OmniWM move",
+                                "description": "LeftCmd+Shift+k -> OmniWM move",
                                 "from": {
                                     "key_code": "k",
                                     "modifiers": {
                                         "mandatory": [
-                                            "right_command",
+                                            "left_command",
                                             "shift"
                                         ],
                                         "optional": [
@@ -3120,15 +3297,22 @@
                                         ]
                                     }
                                 ],
-                                "type": "basic"
+                                "type": "basic",
+                                "conditions": [
+                                    {
+                                        "name": "caps_layer",
+                                        "type": "variable_unless",
+                                        "value": 1
+                                    }
+                                ]
                             },
                             {
-                                "description": "RightCmd+Shift+l -> OmniWM move",
+                                "description": "LeftCmd+Shift+l -> OmniWM move",
                                 "from": {
                                     "key_code": "l",
                                     "modifiers": {
                                         "mandatory": [
-                                            "right_command",
+                                            "left_command",
                                             "shift"
                                         ],
                                         "optional": [
@@ -3147,10 +3331,22 @@
                                         ]
                                     }
                                 ],
-                                "type": "basic"
+                                "type": "basic",
+                                "conditions": [
+                                    {
+                                        "name": "caps_layer",
+                                        "type": "variable_unless",
+                                        "value": 1
+                                    }
+                                ]
                             },
                             {
                                 "conditions": [
+                                    {
+                                        "name": "caps_layer",
+                                        "type": "variable_unless",
+                                        "value": 1
+                                    },
                                     {
                                         "bundle_identifiers": [
                                             "^com\\.mitchellh\\.ghostty$",
@@ -3159,7 +3355,7 @@
                                         "type": "frontmost_application_if"
                                     }
                                 ],
-                                "description": "RightCmd+h (Ghostty/MacVim) -> Alt+h for Vim/tmux/OmniWM edge nav",
+                                "description": "LeftCmd+h (Ghostty/MacVim) -> Alt+h for Vim/tmux/OmniWM edge nav",
                                 "from": {
                                     "key_code": "h",
                                     "modifiers": {
@@ -3167,7 +3363,7 @@
                                             "caps_lock"
                                         ],
                                         "mandatory": [
-                                            "right_command"
+                                            "left_command"
                                         ]
                                     }
                                 },
@@ -3184,6 +3380,11 @@
                             {
                                 "conditions": [
                                     {
+                                        "name": "caps_layer",
+                                        "type": "variable_unless",
+                                        "value": 1
+                                    },
+                                    {
                                         "bundle_identifiers": [
                                             "^com\\.mitchellh\\.ghostty$",
                                             "^org\\.vim\\.MacVim$"
@@ -3191,7 +3392,7 @@
                                         "type": "frontmost_application_unless"
                                     }
                                 ],
-                                "description": "RightCmd+h -> OmniWM focus",
+                                "description": "LeftCmd+h -> OmniWM focus",
                                 "from": {
                                     "key_code": "h",
                                     "modifiers": {
@@ -3199,7 +3400,7 @@
                                             "caps_lock"
                                         ],
                                         "mandatory": [
-                                            "right_command"
+                                            "left_command"
                                         ]
                                     }
                                 },
@@ -3218,6 +3419,11 @@
                             {
                                 "conditions": [
                                     {
+                                        "name": "caps_layer",
+                                        "type": "variable_unless",
+                                        "value": 1
+                                    },
+                                    {
                                         "bundle_identifiers": [
                                             "^com\\.mitchellh\\.ghostty$",
                                             "^org\\.vim\\.MacVim$"
@@ -3225,7 +3431,7 @@
                                         "type": "frontmost_application_if"
                                     }
                                 ],
-                                "description": "RightCmd+j (Ghostty/MacVim) -> Alt+j for Vim/tmux/OmniWM edge nav",
+                                "description": "LeftCmd+j (Ghostty/MacVim) -> Alt+j for Vim/tmux/OmniWM edge nav",
                                 "from": {
                                     "key_code": "j",
                                     "modifiers": {
@@ -3233,7 +3439,7 @@
                                             "caps_lock"
                                         ],
                                         "mandatory": [
-                                            "right_command"
+                                            "left_command"
                                         ]
                                     }
                                 },
@@ -3250,6 +3456,11 @@
                             {
                                 "conditions": [
                                     {
+                                        "name": "caps_layer",
+                                        "type": "variable_unless",
+                                        "value": 1
+                                    },
+                                    {
                                         "bundle_identifiers": [
                                             "^com\\.mitchellh\\.ghostty$",
                                             "^org\\.vim\\.MacVim$"
@@ -3257,7 +3468,7 @@
                                         "type": "frontmost_application_unless"
                                     }
                                 ],
-                                "description": "RightCmd+j -> OmniWM focus",
+                                "description": "LeftCmd+j -> OmniWM focus",
                                 "from": {
                                     "key_code": "j",
                                     "modifiers": {
@@ -3265,7 +3476,7 @@
                                             "caps_lock"
                                         ],
                                         "mandatory": [
-                                            "right_command"
+                                            "left_command"
                                         ]
                                     }
                                 },
@@ -3284,6 +3495,11 @@
                             {
                                 "conditions": [
                                     {
+                                        "name": "caps_layer",
+                                        "type": "variable_unless",
+                                        "value": 1
+                                    },
+                                    {
                                         "bundle_identifiers": [
                                             "^com\\.mitchellh\\.ghostty$",
                                             "^org\\.vim\\.MacVim$"
@@ -3291,7 +3507,7 @@
                                         "type": "frontmost_application_if"
                                     }
                                 ],
-                                "description": "RightCmd+k (Ghostty/MacVim) -> Alt+k for Vim/tmux/OmniWM edge nav",
+                                "description": "LeftCmd+k (Ghostty/MacVim) -> Alt+k for Vim/tmux/OmniWM edge nav",
                                 "from": {
                                     "key_code": "k",
                                     "modifiers": {
@@ -3299,7 +3515,7 @@
                                             "caps_lock"
                                         ],
                                         "mandatory": [
-                                            "right_command"
+                                            "left_command"
                                         ]
                                     }
                                 },
@@ -3316,6 +3532,11 @@
                             {
                                 "conditions": [
                                     {
+                                        "name": "caps_layer",
+                                        "type": "variable_unless",
+                                        "value": 1
+                                    },
+                                    {
                                         "bundle_identifiers": [
                                             "^com\\.mitchellh\\.ghostty$",
                                             "^org\\.vim\\.MacVim$"
@@ -3323,7 +3544,7 @@
                                         "type": "frontmost_application_unless"
                                     }
                                 ],
-                                "description": "RightCmd+k -> OmniWM focus",
+                                "description": "LeftCmd+k -> OmniWM focus",
                                 "from": {
                                     "key_code": "k",
                                     "modifiers": {
@@ -3331,7 +3552,7 @@
                                             "caps_lock"
                                         ],
                                         "mandatory": [
-                                            "right_command"
+                                            "left_command"
                                         ]
                                     }
                                 },
@@ -3350,6 +3571,11 @@
                             {
                                 "conditions": [
                                     {
+                                        "name": "caps_layer",
+                                        "type": "variable_unless",
+                                        "value": 1
+                                    },
+                                    {
                                         "bundle_identifiers": [
                                             "^com\\.mitchellh\\.ghostty$",
                                             "^org\\.vim\\.MacVim$"
@@ -3357,7 +3583,7 @@
                                         "type": "frontmost_application_if"
                                     }
                                 ],
-                                "description": "RightCmd+l (Ghostty/MacVim) -> Alt+l for Vim/tmux/OmniWM edge nav",
+                                "description": "LeftCmd+l (Ghostty/MacVim) -> Alt+l for Vim/tmux/OmniWM edge nav",
                                 "from": {
                                     "key_code": "l",
                                     "modifiers": {
@@ -3365,7 +3591,7 @@
                                             "caps_lock"
                                         ],
                                         "mandatory": [
-                                            "right_command"
+                                            "left_command"
                                         ]
                                     }
                                 },
@@ -3382,6 +3608,11 @@
                             {
                                 "conditions": [
                                     {
+                                        "name": "caps_layer",
+                                        "type": "variable_unless",
+                                        "value": 1
+                                    },
+                                    {
                                         "bundle_identifiers": [
                                             "^com\\.mitchellh\\.ghostty$",
                                             "^org\\.vim\\.MacVim$"
@@ -3389,7 +3620,7 @@
                                         "type": "frontmost_application_unless"
                                     }
                                 ],
-                                "description": "RightCmd+l -> OmniWM focus",
+                                "description": "LeftCmd+l -> OmniWM focus",
                                 "from": {
                                     "key_code": "l",
                                     "modifiers": {
@@ -3397,7 +3628,7 @@
                                             "caps_lock"
                                         ],
                                         "mandatory": [
-                                            "right_command"
+                                            "left_command"
                                         ]
                                     }
                                 },
@@ -3414,12 +3645,12 @@
                                 "type": "basic"
                             },
                             {
-                                "description": "RightCmd+Shift+d -> Prev window in WS",
+                                "description": "LeftCmd+Shift+d -> Prev window in WS",
                                 "from": {
                                     "key_code": "d",
                                     "modifiers": {
                                         "mandatory": [
-                                            "right_command",
+                                            "left_command",
                                             "shift"
                                         ],
                                         "optional": [
@@ -3438,10 +3669,17 @@
                                         ]
                                     }
                                 ],
-                                "type": "basic"
+                                "type": "basic",
+                                "conditions": [
+                                    {
+                                        "name": "caps_layer",
+                                        "type": "variable_unless",
+                                        "value": 1
+                                    }
+                                ]
                             },
                             {
-                                "description": "RightCmd+d -> Next window in WS",
+                                "description": "LeftCmd+d -> Next window in WS",
                                 "from": {
                                     "key_code": "d",
                                     "modifiers": {
@@ -3449,7 +3687,7 @@
                                             "caps_lock"
                                         ],
                                         "mandatory": [
-                                            "right_command"
+                                            "left_command"
                                         ]
                                     }
                                 },
@@ -3463,10 +3701,17 @@
                                         ]
                                     }
                                 ],
-                                "type": "basic"
+                                "type": "basic",
+                                "conditions": [
+                                    {
+                                        "name": "caps_layer",
+                                        "type": "variable_unless",
+                                        "value": 1
+                                    }
+                                ]
                             },
                             {
-                                "description": "RightCmd+s -> Toggle column tabbed",
+                                "description": "LeftCmd+s -> Toggle column tabbed",
                                 "from": {
                                     "key_code": "s",
                                     "modifiers": {
@@ -3474,7 +3719,7 @@
                                             "caps_lock"
                                         ],
                                         "mandatory": [
-                                            "right_command"
+                                            "left_command"
                                         ]
                                     }
                                 },
@@ -3488,10 +3733,17 @@
                                         ]
                                     }
                                 ],
-                                "type": "basic"
+                                "type": "basic",
+                                "conditions": [
+                                    {
+                                        "name": "caps_layer",
+                                        "type": "variable_unless",
+                                        "value": 1
+                                    }
+                                ]
                             },
                             {
-                                "description": "RightCmd+a -> Cycle width 100%/50%",
+                                "description": "LeftCmd+a -> Cycle width 100%/50%",
                                 "from": {
                                     "key_code": "a",
                                     "modifiers": {
@@ -3499,7 +3751,7 @@
                                             "caps_lock"
                                         ],
                                         "mandatory": [
-                                            "right_command"
+                                            "left_command"
                                         ]
                                     }
                                 },
@@ -3513,10 +3765,17 @@
                                         ]
                                     }
                                 ],
-                                "type": "basic"
+                                "type": "basic",
+                                "conditions": [
+                                    {
+                                        "name": "caps_layer",
+                                        "type": "variable_unless",
+                                        "value": 1
+                                    }
+                                ]
                             },
                             {
-                                "description": "RightCmd+= -> Toggle full width",
+                                "description": "LeftCmd+= -> Toggle full width",
                                 "from": {
                                     "key_code": "equal_sign",
                                     "modifiers": {
@@ -3524,7 +3783,7 @@
                                             "caps_lock"
                                         ],
                                         "mandatory": [
-                                            "right_command"
+                                            "left_command"
                                         ]
                                     }
                                 },
@@ -3538,15 +3797,22 @@
                                         ]
                                     }
                                 ],
-                                "type": "basic"
+                                "type": "basic",
+                                "conditions": [
+                                    {
+                                        "name": "caps_layer",
+                                        "type": "variable_unless",
+                                        "value": 1
+                                    }
+                                ]
                             },
                             {
-                                "description": "RightCmd+Shift+Space -> Toggle floating",
+                                "description": "LeftCmd+Shift+Space -> Toggle floating",
                                 "from": {
                                     "key_code": "spacebar",
                                     "modifiers": {
                                         "mandatory": [
-                                            "right_command",
+                                            "left_command",
                                             "shift"
                                         ],
                                         "optional": [
@@ -3565,10 +3831,17 @@
                                         ]
                                     }
                                 ],
-                                "type": "basic"
+                                "type": "basic",
+                                "conditions": [
+                                    {
+                                        "name": "caps_layer",
+                                        "type": "variable_unless",
+                                        "value": 1
+                                    }
+                                ]
                             },
                             {
-                                "description": "RightCmd+Space -> Toggle floating focus",
+                                "description": "LeftCmd+Space -> Toggle floating focus",
                                 "from": {
                                     "key_code": "spacebar",
                                     "modifiers": {
@@ -3576,7 +3849,7 @@
                                             "caps_lock"
                                         ],
                                         "mandatory": [
-                                            "right_command"
+                                            "left_command"
                                         ]
                                     }
                                 },
@@ -3590,10 +3863,17 @@
                                         ]
                                     }
                                 ],
-                                "type": "basic"
+                                "type": "basic",
+                                "conditions": [
+                                    {
+                                        "name": "caps_layer",
+                                        "type": "variable_unless",
+                                        "value": 1
+                                    }
+                                ]
                             },
                             {
-                                "description": "RightCmd+` -> Close focused window",
+                                "description": "LeftCmd+` -> Close focused window",
                                 "from": {
                                     "key_code": "grave_accent_and_tilde",
                                     "modifiers": {
@@ -3601,7 +3881,7 @@
                                             "caps_lock"
                                         ],
                                         "mandatory": [
-                                            "right_command"
+                                            "left_command"
                                         ]
                                     }
                                 },
@@ -3615,10 +3895,17 @@
                                         ]
                                     }
                                 ],
-                                "type": "basic"
+                                "type": "basic",
+                                "conditions": [
+                                    {
+                                        "name": "caps_layer",
+                                        "type": "variable_unless",
+                                        "value": 1
+                                    }
+                                ]
                             },
                             {
-                                "description": "RightCmd+Esc -> Close focused window",
+                                "description": "LeftCmd+Esc -> Close focused window",
                                 "from": {
                                     "key_code": "escape",
                                     "modifiers": {
@@ -3626,7 +3913,52 @@
                                             "caps_lock"
                                         ],
                                         "mandatory": [
-                                            "right_command"
+                                            "left_command"
+                                        ]
+                                    }
+                                },
+                                "to": [
+                                    {
+                                        "key_code": "grave_accent_and_tilde",
+                                        "modifiers": [
+                                            "left_control",
+                                            "left_option",
+                                            "left_command"
+                                        ]
+                                    }
+                                ],
+                                "type": "basic",
+                                "conditions": [
+                                    {
+                                        "name": "caps_layer",
+                                        "type": "variable_unless",
+                                        "value": 1
+                                    }
+                                ]
+                            },
+                            {
+                                "conditions": [
+                                    {
+                                        "name": "caps_layer",
+                                        "type": "variable_unless",
+                                        "value": 1
+                                    },
+                                    {
+                                        "bundle_identifiers": [
+                                            "^com\\.mitchellh\\.ghostty$"
+                                        ],
+                                        "type": "frontmost_application_if"
+                                    }
+                                ],
+                                "description": "LeftCmd+w (Ghostty) -> Close focused window via OmniWM (seamless WS 2 Term relaunch)",
+                                "from": {
+                                    "key_code": "w",
+                                    "modifiers": {
+                                        "mandatory": [
+                                            "left_command"
+                                        ],
+                                        "optional": [
+                                            "caps_lock"
                                         ]
                                     }
                                 },
@@ -3643,7 +3975,7 @@
                                 "type": "basic"
                             },
                             {
-                                "description": "RightCmd+Return -> New Ghostty terminal",
+                                "description": "LeftCmd+Return -> New Ghostty terminal",
                                 "from": {
                                     "key_code": "return_or_enter",
                                     "modifiers": {
@@ -3651,7 +3983,7 @@
                                             "caps_lock"
                                         ],
                                         "mandatory": [
-                                            "right_command"
+                                            "left_command"
                                         ]
                                     }
                                 },
@@ -3665,10 +3997,17 @@
                                         ]
                                     }
                                 ],
-                                "type": "basic"
+                                "type": "basic",
+                                "conditions": [
+                                    {
+                                        "name": "caps_layer",
+                                        "type": "variable_unless",
+                                        "value": 1
+                                    }
+                                ]
                             },
                             {
-                                "description": "RightCmd+o -> OmniWM Overview",
+                                "description": "LeftCmd+o -> OmniWM Overview",
                                 "from": {
                                     "key_code": "o",
                                     "modifiers": {
@@ -3676,7 +4015,7 @@
                                             "caps_lock"
                                         ],
                                         "mandatory": [
-                                            "right_command"
+                                            "left_command"
                                         ]
                                     }
                                 },
@@ -3690,10 +4029,17 @@
                                         ]
                                     }
                                 ],
-                                "type": "basic"
+                                "type": "basic",
+                                "conditions": [
+                                    {
+                                        "name": "caps_layer",
+                                        "type": "variable_unless",
+                                        "value": 1
+                                    }
+                                ]
                             },
                             {
-                                "description": "RightCmd+n -> OmniWM Quake terminal",
+                                "description": "LeftCmd+n -> OmniWM Quake terminal",
                                 "from": {
                                     "key_code": "n",
                                     "modifiers": {
@@ -3701,7 +4047,7 @@
                                             "caps_lock"
                                         ],
                                         "mandatory": [
-                                            "right_command"
+                                            "left_command"
                                         ]
                                     }
                                 },
@@ -3715,15 +4061,22 @@
                                         ]
                                     }
                                 ],
-                                "type": "basic"
+                                "type": "basic",
+                                "conditions": [
+                                    {
+                                        "name": "caps_layer",
+                                        "type": "variable_unless",
+                                        "value": 1
+                                    }
+                                ]
                             },
                             {
-                                "description": "RightCmd+Shift+/ -> Assign Scratchpad 1",
+                                "description": "LeftCmd+Shift+/ -> Assign Scratchpad 1",
                                 "from": {
                                     "key_code": "slash",
                                     "modifiers": {
                                         "mandatory": [
-                                            "right_command",
+                                            "left_command",
                                             "shift"
                                         ],
                                         "optional": [
@@ -3742,10 +4095,17 @@
                                         ]
                                     }
                                 ],
-                                "type": "basic"
+                                "type": "basic",
+                                "conditions": [
+                                    {
+                                        "name": "caps_layer",
+                                        "type": "variable_unless",
+                                        "value": 1
+                                    }
+                                ]
                             },
                             {
-                                "description": "RightCmd+/ -> Toggle Scratchpad 1",
+                                "description": "LeftCmd+/ -> Toggle Scratchpad 1",
                                 "from": {
                                     "key_code": "slash",
                                     "modifiers": {
@@ -3753,7 +4113,7 @@
                                             "caps_lock"
                                         ],
                                         "mandatory": [
-                                            "right_command"
+                                            "left_command"
                                         ]
                                     }
                                 },
@@ -3767,15 +4127,22 @@
                                         ]
                                     }
                                 ],
-                                "type": "basic"
+                                "type": "basic",
+                                "conditions": [
+                                    {
+                                        "name": "caps_layer",
+                                        "type": "variable_unless",
+                                        "value": 1
+                                    }
+                                ]
                             },
                             {
-                                "description": "RightCmd+Shift+m -> OmniWM Open Menu Anywhere",
+                                "description": "LeftCmd+Shift+m -> OmniWM Open Menu Anywhere",
                                 "from": {
                                     "key_code": "m",
                                     "modifiers": {
                                         "mandatory": [
-                                            "right_command",
+                                            "left_command",
                                             "shift"
                                         ],
                                         "optional": [
@@ -3794,10 +4161,17 @@
                                         ]
                                     }
                                 ],
-                                "type": "basic"
+                                "type": "basic",
+                                "conditions": [
+                                    {
+                                        "name": "caps_layer",
+                                        "type": "variable_unless",
+                                        "value": 1
+                                    }
+                                ]
                             },
                             {
-                                "description": "RightCmd+m -> OmniWM Menu Command Palette",
+                                "description": "LeftCmd+m -> OmniWM Menu Command Palette",
                                 "from": {
                                     "key_code": "m",
                                     "modifiers": {
@@ -3805,7 +4179,7 @@
                                             "caps_lock"
                                         ],
                                         "mandatory": [
-                                            "right_command"
+                                            "left_command"
                                         ]
                                     }
                                 },
@@ -3819,10 +4193,17 @@
                                         ]
                                     }
                                 ],
-                                "type": "basic"
+                                "type": "basic",
+                                "conditions": [
+                                    {
+                                        "name": "caps_layer",
+                                        "type": "variable_unless",
+                                        "value": 1
+                                    }
+                                ]
                             },
                             {
-                                "description": "RightCmd+b -> OmniWM Toggle Top Bar (reveal macOS native menu bar)",
+                                "description": "LeftCmd+b -> OmniWM Toggle Top Bar (reveal macOS native menu bar)",
                                 "from": {
                                     "key_code": "b",
                                     "modifiers": {
@@ -3830,7 +4211,7 @@
                                             "caps_lock"
                                         ],
                                         "mandatory": [
-                                            "right_command"
+                                            "left_command"
                                         ]
                                     }
                                 },
@@ -3844,10 +4225,17 @@
                                         ]
                                     }
                                 ],
-                                "type": "basic"
+                                "type": "basic",
+                                "conditions": [
+                                    {
+                                        "name": "caps_layer",
+                                        "type": "variable_unless",
+                                        "value": 1
+                                    }
+                                ]
                             },
                             {
-                                "description": "RightCmd+f -> OmniWM fullscreen (zero animation, keeps Top Bar, never triggers macOS Native Fullscreen)",
+                                "description": "LeftCmd+f -> Toggle macOS native fullscreen (via OmniWM)",
                                 "from": {
                                     "key_code": "f",
                                     "modifiers": {
@@ -3855,7 +4243,7 @@
                                             "caps_lock"
                                         ],
                                         "mandatory": [
-                                            "right_command"
+                                            "left_command"
                                         ]
                                     }
                                 },
@@ -3869,1255 +4257,14 @@
                                         ]
                                     }
                                 ],
-                                "type": "basic"
-                            }
-                        ]
-                    },
-                    {
-                        "description": "Tab Window Manager Layer (OmniWM Trial — 1..9 & h/j/k/l only, Tap = Tab)",
-                        "manipulators": [
-                            {
+                                "type": "basic",
                                 "conditions": [
                                     {
                                         "name": "caps_layer",
                                         "type": "variable_unless",
                                         "value": 1
                                     }
-                                ],
-                                "description": "Tab: Tap for Tab, Hold for OmniWM Layer (preserves Cmd/Ctrl/Shift/Opt+Tab and Caps+Tab)",
-                                "from": {
-                                    "key_code": "tab",
-                                    "modifiers": {
-                                        "optional": [
-                                            "caps_lock"
-                                        ]
-                                    }
-                                },
-                                "parameters": {
-                                    "basic.to_if_alone_timeout_milliseconds": 300
-                                },
-                                "to": [
-                                    {
-                                        "set_variable": {
-                                            "name": "tab_layer",
-                                            "value": 1
-                                        }
-                                    }
-                                ],
-                                "to_after_key_up": [
-                                    {
-                                        "set_variable": {
-                                            "name": "tab_layer",
-                                            "value": 0
-                                        }
-                                    }
-                                ],
-                                "to_if_alone": [
-                                    {
-                                        "key_code": "tab"
-                                    }
-                                ],
-                                "type": "basic"
-                            },
-                            {
-                                "conditions": [
-                                    {
-                                        "name": "tab_layer",
-                                        "type": "variable_if",
-                                        "value": 1
-                                    }
-                                ],
-                                "description": "Tab+Shift+1 -> Move to WS 1",
-                                "from": {
-                                    "key_code": "1",
-                                    "modifiers": {
-                                        "mandatory": [
-                                            "shift"
-                                        ],
-                                        "optional": [
-                                            "caps_lock"
-                                        ]
-                                    }
-                                },
-                                "to": [
-                                    {
-                                        "key_code": "1",
-                                        "modifiers": [
-                                            "left_control",
-                                            "left_option",
-                                            "left_shift",
-                                            "left_command"
-                                        ]
-                                    }
-                                ],
-                                "type": "basic"
-                            },
-                            {
-                                "conditions": [
-                                    {
-                                        "name": "tab_layer",
-                                        "type": "variable_if",
-                                        "value": 1
-                                    }
-                                ],
-                                "description": "Tab+1 -> Switch/Launch WS 1",
-                                "from": {
-                                    "key_code": "1",
-                                    "modifiers": {
-                                        "optional": [
-                                            "caps_lock"
-                                        ]
-                                    }
-                                },
-                                "to": [
-                                    {
-                                        "key_code": "1",
-                                        "modifiers": [
-                                            "left_control",
-                                            "left_option",
-                                            "left_command"
-                                        ]
-                                    }
-                                ],
-                                "type": "basic"
-                            },
-                            {
-                                "conditions": [
-                                    {
-                                        "name": "tab_layer",
-                                        "type": "variable_if",
-                                        "value": 1
-                                    }
-                                ],
-                                "description": "Tab+Shift+2 -> Move to WS 2",
-                                "from": {
-                                    "key_code": "2",
-                                    "modifiers": {
-                                        "mandatory": [
-                                            "shift"
-                                        ],
-                                        "optional": [
-                                            "caps_lock"
-                                        ]
-                                    }
-                                },
-                                "to": [
-                                    {
-                                        "key_code": "2",
-                                        "modifiers": [
-                                            "left_control",
-                                            "left_option",
-                                            "left_shift",
-                                            "left_command"
-                                        ]
-                                    }
-                                ],
-                                "type": "basic"
-                            },
-                            {
-                                "conditions": [
-                                    {
-                                        "name": "tab_layer",
-                                        "type": "variable_if",
-                                        "value": 1
-                                    }
-                                ],
-                                "description": "Tab+2 -> Switch/Launch WS 2",
-                                "from": {
-                                    "key_code": "2",
-                                    "modifiers": {
-                                        "optional": [
-                                            "caps_lock"
-                                        ]
-                                    }
-                                },
-                                "to": [
-                                    {
-                                        "key_code": "2",
-                                        "modifiers": [
-                                            "left_control",
-                                            "left_option",
-                                            "left_command"
-                                        ]
-                                    }
-                                ],
-                                "type": "basic"
-                            },
-                            {
-                                "conditions": [
-                                    {
-                                        "name": "tab_layer",
-                                        "type": "variable_if",
-                                        "value": 1
-                                    }
-                                ],
-                                "description": "Tab+Shift+3 -> Move to WS 3",
-                                "from": {
-                                    "key_code": "3",
-                                    "modifiers": {
-                                        "mandatory": [
-                                            "shift"
-                                        ],
-                                        "optional": [
-                                            "caps_lock"
-                                        ]
-                                    }
-                                },
-                                "to": [
-                                    {
-                                        "key_code": "3",
-                                        "modifiers": [
-                                            "left_control",
-                                            "left_option",
-                                            "left_shift",
-                                            "left_command"
-                                        ]
-                                    }
-                                ],
-                                "type": "basic"
-                            },
-                            {
-                                "conditions": [
-                                    {
-                                        "name": "tab_layer",
-                                        "type": "variable_if",
-                                        "value": 1
-                                    }
-                                ],
-                                "description": "Tab+3 -> Switch/Launch WS 3",
-                                "from": {
-                                    "key_code": "3",
-                                    "modifiers": {
-                                        "optional": [
-                                            "caps_lock"
-                                        ]
-                                    }
-                                },
-                                "to": [
-                                    {
-                                        "key_code": "3",
-                                        "modifiers": [
-                                            "left_control",
-                                            "left_option",
-                                            "left_command"
-                                        ]
-                                    }
-                                ],
-                                "type": "basic"
-                            },
-                            {
-                                "conditions": [
-                                    {
-                                        "name": "tab_layer",
-                                        "type": "variable_if",
-                                        "value": 1
-                                    }
-                                ],
-                                "description": "Tab+Shift+4 -> Move to WS 4",
-                                "from": {
-                                    "key_code": "4",
-                                    "modifiers": {
-                                        "mandatory": [
-                                            "shift"
-                                        ],
-                                        "optional": [
-                                            "caps_lock"
-                                        ]
-                                    }
-                                },
-                                "to": [
-                                    {
-                                        "key_code": "4",
-                                        "modifiers": [
-                                            "left_control",
-                                            "left_option",
-                                            "left_shift",
-                                            "left_command"
-                                        ]
-                                    }
-                                ],
-                                "type": "basic"
-                            },
-                            {
-                                "conditions": [
-                                    {
-                                        "name": "tab_layer",
-                                        "type": "variable_if",
-                                        "value": 1
-                                    }
-                                ],
-                                "description": "Tab+4 -> Switch/Launch WS 4",
-                                "from": {
-                                    "key_code": "4",
-                                    "modifiers": {
-                                        "optional": [
-                                            "caps_lock"
-                                        ]
-                                    }
-                                },
-                                "to": [
-                                    {
-                                        "key_code": "4",
-                                        "modifiers": [
-                                            "left_control",
-                                            "left_option",
-                                            "left_command"
-                                        ]
-                                    }
-                                ],
-                                "type": "basic"
-                            },
-                            {
-                                "conditions": [
-                                    {
-                                        "name": "tab_layer",
-                                        "type": "variable_if",
-                                        "value": 1
-                                    }
-                                ],
-                                "description": "Tab+Shift+5 -> Move to WS 5",
-                                "from": {
-                                    "key_code": "5",
-                                    "modifiers": {
-                                        "mandatory": [
-                                            "shift"
-                                        ],
-                                        "optional": [
-                                            "caps_lock"
-                                        ]
-                                    }
-                                },
-                                "to": [
-                                    {
-                                        "key_code": "5",
-                                        "modifiers": [
-                                            "left_control",
-                                            "left_option",
-                                            "left_shift",
-                                            "left_command"
-                                        ]
-                                    }
-                                ],
-                                "type": "basic"
-                            },
-                            {
-                                "conditions": [
-                                    {
-                                        "name": "tab_layer",
-                                        "type": "variable_if",
-                                        "value": 1
-                                    }
-                                ],
-                                "description": "Tab+5 -> Switch/Launch WS 5",
-                                "from": {
-                                    "key_code": "5",
-                                    "modifiers": {
-                                        "optional": [
-                                            "caps_lock"
-                                        ]
-                                    }
-                                },
-                                "to": [
-                                    {
-                                        "key_code": "5",
-                                        "modifiers": [
-                                            "left_control",
-                                            "left_option",
-                                            "left_command"
-                                        ]
-                                    }
-                                ],
-                                "type": "basic"
-                            },
-                            {
-                                "conditions": [
-                                    {
-                                        "name": "tab_layer",
-                                        "type": "variable_if",
-                                        "value": 1
-                                    }
-                                ],
-                                "description": "Tab+Shift+6 -> Move to WS 6",
-                                "from": {
-                                    "key_code": "6",
-                                    "modifiers": {
-                                        "mandatory": [
-                                            "shift"
-                                        ],
-                                        "optional": [
-                                            "caps_lock"
-                                        ]
-                                    }
-                                },
-                                "to": [
-                                    {
-                                        "key_code": "6",
-                                        "modifiers": [
-                                            "left_control",
-                                            "left_option",
-                                            "left_shift",
-                                            "left_command"
-                                        ]
-                                    }
-                                ],
-                                "type": "basic"
-                            },
-                            {
-                                "conditions": [
-                                    {
-                                        "name": "tab_layer",
-                                        "type": "variable_if",
-                                        "value": 1
-                                    }
-                                ],
-                                "description": "Tab+6 -> Switch/Launch WS 6",
-                                "from": {
-                                    "key_code": "6",
-                                    "modifiers": {
-                                        "optional": [
-                                            "caps_lock"
-                                        ]
-                                    }
-                                },
-                                "to": [
-                                    {
-                                        "key_code": "6",
-                                        "modifiers": [
-                                            "left_control",
-                                            "left_option",
-                                            "left_command"
-                                        ]
-                                    }
-                                ],
-                                "type": "basic"
-                            },
-                            {
-                                "conditions": [
-                                    {
-                                        "name": "tab_layer",
-                                        "type": "variable_if",
-                                        "value": 1
-                                    }
-                                ],
-                                "description": "Tab+Shift+7 -> Move to WS 7",
-                                "from": {
-                                    "key_code": "7",
-                                    "modifiers": {
-                                        "mandatory": [
-                                            "shift"
-                                        ],
-                                        "optional": [
-                                            "caps_lock"
-                                        ]
-                                    }
-                                },
-                                "to": [
-                                    {
-                                        "key_code": "7",
-                                        "modifiers": [
-                                            "left_control",
-                                            "left_option",
-                                            "left_shift",
-                                            "left_command"
-                                        ]
-                                    }
-                                ],
-                                "type": "basic"
-                            },
-                            {
-                                "conditions": [
-                                    {
-                                        "name": "tab_layer",
-                                        "type": "variable_if",
-                                        "value": 1
-                                    }
-                                ],
-                                "description": "Tab+7 -> Switch/Launch WS 7",
-                                "from": {
-                                    "key_code": "7",
-                                    "modifiers": {
-                                        "optional": [
-                                            "caps_lock"
-                                        ]
-                                    }
-                                },
-                                "to": [
-                                    {
-                                        "key_code": "7",
-                                        "modifiers": [
-                                            "left_control",
-                                            "left_option",
-                                            "left_command"
-                                        ]
-                                    }
-                                ],
-                                "type": "basic"
-                            },
-                            {
-                                "conditions": [
-                                    {
-                                        "name": "tab_layer",
-                                        "type": "variable_if",
-                                        "value": 1
-                                    }
-                                ],
-                                "description": "Tab+Shift+8 -> Move to WS 8",
-                                "from": {
-                                    "key_code": "8",
-                                    "modifiers": {
-                                        "mandatory": [
-                                            "shift"
-                                        ],
-                                        "optional": [
-                                            "caps_lock"
-                                        ]
-                                    }
-                                },
-                                "to": [
-                                    {
-                                        "key_code": "8",
-                                        "modifiers": [
-                                            "left_control",
-                                            "left_option",
-                                            "left_shift",
-                                            "left_command"
-                                        ]
-                                    }
-                                ],
-                                "type": "basic"
-                            },
-                            {
-                                "conditions": [
-                                    {
-                                        "name": "tab_layer",
-                                        "type": "variable_if",
-                                        "value": 1
-                                    }
-                                ],
-                                "description": "Tab+8 -> Switch/Launch WS 8",
-                                "from": {
-                                    "key_code": "8",
-                                    "modifiers": {
-                                        "optional": [
-                                            "caps_lock"
-                                        ]
-                                    }
-                                },
-                                "to": [
-                                    {
-                                        "key_code": "8",
-                                        "modifiers": [
-                                            "left_control",
-                                            "left_option",
-                                            "left_command"
-                                        ]
-                                    }
-                                ],
-                                "type": "basic"
-                            },
-                            {
-                                "conditions": [
-                                    {
-                                        "name": "tab_layer",
-                                        "type": "variable_if",
-                                        "value": 1
-                                    }
-                                ],
-                                "description": "Tab+Shift+9 -> Move to WS 9",
-                                "from": {
-                                    "key_code": "9",
-                                    "modifiers": {
-                                        "mandatory": [
-                                            "shift"
-                                        ],
-                                        "optional": [
-                                            "caps_lock"
-                                        ]
-                                    }
-                                },
-                                "to": [
-                                    {
-                                        "key_code": "9",
-                                        "modifiers": [
-                                            "left_control",
-                                            "left_option",
-                                            "left_shift",
-                                            "left_command"
-                                        ]
-                                    }
-                                ],
-                                "type": "basic"
-                            },
-                            {
-                                "conditions": [
-                                    {
-                                        "name": "tab_layer",
-                                        "type": "variable_if",
-                                        "value": 1
-                                    }
-                                ],
-                                "description": "Tab+9 -> Switch/Launch WS 9",
-                                "from": {
-                                    "key_code": "9",
-                                    "modifiers": {
-                                        "optional": [
-                                            "caps_lock"
-                                        ]
-                                    }
-                                },
-                                "to": [
-                                    {
-                                        "key_code": "9",
-                                        "modifiers": [
-                                            "left_control",
-                                            "left_option",
-                                            "left_command"
-                                        ]
-                                    }
-                                ],
-                                "type": "basic"
-                            },
-                            {
-                                "conditions": [
-                                    {
-                                        "name": "tab_layer",
-                                        "type": "variable_if",
-                                        "value": 1
-                                    },
-                                    {
-                                        "bundle_identifiers": [
-                                            "^com\\.mitchellh\\.ghostty$",
-                                            "^org\\.vim\\.MacVim$"
-                                        ],
-                                        "type": "frontmost_application_if"
-                                    }
-                                ],
-                                "description": "Tab+Ctrl+h (Ghostty/MacVim) -> M-C-h for Vim/tmux resize",
-                                "from": {
-                                    "key_code": "h",
-                                    "modifiers": {
-                                        "mandatory": [
-                                            "control"
-                                        ],
-                                        "optional": [
-                                            "caps_lock"
-                                        ]
-                                    }
-                                },
-                                "to": [
-                                    {
-                                        "key_code": "h",
-                                        "modifiers": [
-                                            "left_control",
-                                            "left_option"
-                                        ]
-                                    }
-                                ],
-                                "type": "basic"
-                            },
-                            {
-                                "conditions": [
-                                    {
-                                        "name": "tab_layer",
-                                        "type": "variable_if",
-                                        "value": 1
-                                    },
-                                    {
-                                        "bundle_identifiers": [
-                                            "^com\\.mitchellh\\.ghostty$",
-                                            "^org\\.vim\\.MacVim$"
-                                        ],
-                                        "type": "frontmost_application_if"
-                                    }
-                                ],
-                                "description": "Tab+Ctrl+j (Ghostty/MacVim) -> M-C-j for Vim/tmux resize",
-                                "from": {
-                                    "key_code": "j",
-                                    "modifiers": {
-                                        "mandatory": [
-                                            "control"
-                                        ],
-                                        "optional": [
-                                            "caps_lock"
-                                        ]
-                                    }
-                                },
-                                "to": [
-                                    {
-                                        "key_code": "j",
-                                        "modifiers": [
-                                            "left_control",
-                                            "left_option"
-                                        ]
-                                    }
-                                ],
-                                "type": "basic"
-                            },
-                            {
-                                "conditions": [
-                                    {
-                                        "name": "tab_layer",
-                                        "type": "variable_if",
-                                        "value": 1
-                                    },
-                                    {
-                                        "bundle_identifiers": [
-                                            "^com\\.mitchellh\\.ghostty$",
-                                            "^org\\.vim\\.MacVim$"
-                                        ],
-                                        "type": "frontmost_application_if"
-                                    }
-                                ],
-                                "description": "Tab+Ctrl+k (Ghostty/MacVim) -> M-C-k for Vim/tmux resize",
-                                "from": {
-                                    "key_code": "k",
-                                    "modifiers": {
-                                        "mandatory": [
-                                            "control"
-                                        ],
-                                        "optional": [
-                                            "caps_lock"
-                                        ]
-                                    }
-                                },
-                                "to": [
-                                    {
-                                        "key_code": "k",
-                                        "modifiers": [
-                                            "left_control",
-                                            "left_option"
-                                        ]
-                                    }
-                                ],
-                                "type": "basic"
-                            },
-                            {
-                                "conditions": [
-                                    {
-                                        "name": "tab_layer",
-                                        "type": "variable_if",
-                                        "value": 1
-                                    },
-                                    {
-                                        "bundle_identifiers": [
-                                            "^com\\.mitchellh\\.ghostty$",
-                                            "^org\\.vim\\.MacVim$"
-                                        ],
-                                        "type": "frontmost_application_if"
-                                    }
-                                ],
-                                "description": "Tab+Ctrl+l (Ghostty/MacVim) -> M-C-l for Vim/tmux resize",
-                                "from": {
-                                    "key_code": "l",
-                                    "modifiers": {
-                                        "mandatory": [
-                                            "control"
-                                        ],
-                                        "optional": [
-                                            "caps_lock"
-                                        ]
-                                    }
-                                },
-                                "to": [
-                                    {
-                                        "key_code": "l",
-                                        "modifiers": [
-                                            "left_control",
-                                            "left_option"
-                                        ]
-                                    }
-                                ],
-                                "type": "basic"
-                            },
-                            {
-                                "conditions": [
-                                    {
-                                        "name": "tab_layer",
-                                        "type": "variable_if",
-                                        "value": 1
-                                    },
-                                    {
-                                        "bundle_identifiers": [
-                                            "^com\\.mitchellh\\.ghostty$",
-                                            "^org\\.vim\\.MacVim$"
-                                        ],
-                                        "type": "frontmost_application_unless"
-                                    }
-                                ],
-                                "description": "Tab+Ctrl+h -> OmniWM shrink width",
-                                "from": {
-                                    "key_code": "h",
-                                    "modifiers": {
-                                        "mandatory": [
-                                            "control"
-                                        ],
-                                        "optional": [
-                                            "caps_lock"
-                                        ]
-                                    }
-                                },
-                                "to": [
-                                    {
-                                        "key_code": "open_bracket",
-                                        "modifiers": [
-                                            "left_control",
-                                            "left_option",
-                                            "left_command"
-                                        ]
-                                    }
-                                ],
-                                "type": "basic"
-                            },
-                            {
-                                "conditions": [
-                                    {
-                                        "name": "tab_layer",
-                                        "type": "variable_if",
-                                        "value": 1
-                                    },
-                                    {
-                                        "bundle_identifiers": [
-                                            "^com\\.mitchellh\\.ghostty$",
-                                            "^org\\.vim\\.MacVim$"
-                                        ],
-                                        "type": "frontmost_application_unless"
-                                    }
-                                ],
-                                "description": "Tab+Ctrl+l -> OmniWM grow width",
-                                "from": {
-                                    "key_code": "l",
-                                    "modifiers": {
-                                        "mandatory": [
-                                            "control"
-                                        ],
-                                        "optional": [
-                                            "caps_lock"
-                                        ]
-                                    }
-                                },
-                                "to": [
-                                    {
-                                        "key_code": "close_bracket",
-                                        "modifiers": [
-                                            "left_control",
-                                            "left_option",
-                                            "left_command"
-                                        ]
-                                    }
-                                ],
-                                "type": "basic"
-                            },
-                            {
-                                "conditions": [
-                                    {
-                                        "name": "tab_layer",
-                                        "type": "variable_if",
-                                        "value": 1
-                                    }
-                                ],
-                                "description": "Tab+Shift+h -> OmniWM move",
-                                "from": {
-                                    "key_code": "h",
-                                    "modifiers": {
-                                        "mandatory": [
-                                            "shift"
-                                        ],
-                                        "optional": [
-                                            "caps_lock"
-                                        ]
-                                    }
-                                },
-                                "to": [
-                                    {
-                                        "key_code": "h",
-                                        "modifiers": [
-                                            "left_control",
-                                            "left_option",
-                                            "left_shift",
-                                            "left_command"
-                                        ]
-                                    }
-                                ],
-                                "type": "basic"
-                            },
-                            {
-                                "conditions": [
-                                    {
-                                        "name": "tab_layer",
-                                        "type": "variable_if",
-                                        "value": 1
-                                    }
-                                ],
-                                "description": "Tab+Shift+j -> OmniWM move",
-                                "from": {
-                                    "key_code": "j",
-                                    "modifiers": {
-                                        "mandatory": [
-                                            "shift"
-                                        ],
-                                        "optional": [
-                                            "caps_lock"
-                                        ]
-                                    }
-                                },
-                                "to": [
-                                    {
-                                        "key_code": "j",
-                                        "modifiers": [
-                                            "left_control",
-                                            "left_option",
-                                            "left_shift",
-                                            "left_command"
-                                        ]
-                                    }
-                                ],
-                                "type": "basic"
-                            },
-                            {
-                                "conditions": [
-                                    {
-                                        "name": "tab_layer",
-                                        "type": "variable_if",
-                                        "value": 1
-                                    }
-                                ],
-                                "description": "Tab+Shift+k -> OmniWM move",
-                                "from": {
-                                    "key_code": "k",
-                                    "modifiers": {
-                                        "mandatory": [
-                                            "shift"
-                                        ],
-                                        "optional": [
-                                            "caps_lock"
-                                        ]
-                                    }
-                                },
-                                "to": [
-                                    {
-                                        "key_code": "k",
-                                        "modifiers": [
-                                            "left_control",
-                                            "left_option",
-                                            "left_shift",
-                                            "left_command"
-                                        ]
-                                    }
-                                ],
-                                "type": "basic"
-                            },
-                            {
-                                "conditions": [
-                                    {
-                                        "name": "tab_layer",
-                                        "type": "variable_if",
-                                        "value": 1
-                                    }
-                                ],
-                                "description": "Tab+Shift+l -> OmniWM move",
-                                "from": {
-                                    "key_code": "l",
-                                    "modifiers": {
-                                        "mandatory": [
-                                            "shift"
-                                        ],
-                                        "optional": [
-                                            "caps_lock"
-                                        ]
-                                    }
-                                },
-                                "to": [
-                                    {
-                                        "key_code": "l",
-                                        "modifiers": [
-                                            "left_control",
-                                            "left_option",
-                                            "left_shift",
-                                            "left_command"
-                                        ]
-                                    }
-                                ],
-                                "type": "basic"
-                            },
-                            {
-                                "conditions": [
-                                    {
-                                        "name": "tab_layer",
-                                        "type": "variable_if",
-                                        "value": 1
-                                    },
-                                    {
-                                        "bundle_identifiers": [
-                                            "^com\\.mitchellh\\.ghostty$",
-                                            "^org\\.vim\\.MacVim$"
-                                        ],
-                                        "type": "frontmost_application_if"
-                                    }
-                                ],
-                                "description": "Tab+h (Ghostty/MacVim) -> Alt+h for Vim/tmux/OmniWM edge nav",
-                                "from": {
-                                    "key_code": "h",
-                                    "modifiers": {
-                                        "optional": [
-                                            "caps_lock"
-                                        ]
-                                    }
-                                },
-                                "to": [
-                                    {
-                                        "key_code": "h",
-                                        "modifiers": [
-                                            "left_option"
-                                        ]
-                                    }
-                                ],
-                                "type": "basic"
-                            },
-                            {
-                                "conditions": [
-                                    {
-                                        "name": "tab_layer",
-                                        "type": "variable_if",
-                                        "value": 1
-                                    },
-                                    {
-                                        "bundle_identifiers": [
-                                            "^com\\.mitchellh\\.ghostty$",
-                                            "^org\\.vim\\.MacVim$"
-                                        ],
-                                        "type": "frontmost_application_unless"
-                                    }
-                                ],
-                                "description": "Tab+h -> OmniWM focus",
-                                "from": {
-                                    "key_code": "h",
-                                    "modifiers": {
-                                        "optional": [
-                                            "caps_lock"
-                                        ]
-                                    }
-                                },
-                                "to": [
-                                    {
-                                        "key_code": "h",
-                                        "modifiers": [
-                                            "left_control",
-                                            "left_option",
-                                            "left_command"
-                                        ]
-                                    }
-                                ],
-                                "type": "basic"
-                            },
-                            {
-                                "conditions": [
-                                    {
-                                        "name": "tab_layer",
-                                        "type": "variable_if",
-                                        "value": 1
-                                    },
-                                    {
-                                        "bundle_identifiers": [
-                                            "^com\\.mitchellh\\.ghostty$",
-                                            "^org\\.vim\\.MacVim$"
-                                        ],
-                                        "type": "frontmost_application_if"
-                                    }
-                                ],
-                                "description": "Tab+j (Ghostty/MacVim) -> Alt+j for Vim/tmux/OmniWM edge nav",
-                                "from": {
-                                    "key_code": "j",
-                                    "modifiers": {
-                                        "optional": [
-                                            "caps_lock"
-                                        ]
-                                    }
-                                },
-                                "to": [
-                                    {
-                                        "key_code": "j",
-                                        "modifiers": [
-                                            "left_option"
-                                        ]
-                                    }
-                                ],
-                                "type": "basic"
-                            },
-                            {
-                                "conditions": [
-                                    {
-                                        "name": "tab_layer",
-                                        "type": "variable_if",
-                                        "value": 1
-                                    },
-                                    {
-                                        "bundle_identifiers": [
-                                            "^com\\.mitchellh\\.ghostty$",
-                                            "^org\\.vim\\.MacVim$"
-                                        ],
-                                        "type": "frontmost_application_unless"
-                                    }
-                                ],
-                                "description": "Tab+j -> OmniWM focus",
-                                "from": {
-                                    "key_code": "j",
-                                    "modifiers": {
-                                        "optional": [
-                                            "caps_lock"
-                                        ]
-                                    }
-                                },
-                                "to": [
-                                    {
-                                        "key_code": "j",
-                                        "modifiers": [
-                                            "left_control",
-                                            "left_option",
-                                            "left_command"
-                                        ]
-                                    }
-                                ],
-                                "type": "basic"
-                            },
-                            {
-                                "conditions": [
-                                    {
-                                        "name": "tab_layer",
-                                        "type": "variable_if",
-                                        "value": 1
-                                    },
-                                    {
-                                        "bundle_identifiers": [
-                                            "^com\\.mitchellh\\.ghostty$",
-                                            "^org\\.vim\\.MacVim$"
-                                        ],
-                                        "type": "frontmost_application_if"
-                                    }
-                                ],
-                                "description": "Tab+k (Ghostty/MacVim) -> Alt+k for Vim/tmux/OmniWM edge nav",
-                                "from": {
-                                    "key_code": "k",
-                                    "modifiers": {
-                                        "optional": [
-                                            "caps_lock"
-                                        ]
-                                    }
-                                },
-                                "to": [
-                                    {
-                                        "key_code": "k",
-                                        "modifiers": [
-                                            "left_option"
-                                        ]
-                                    }
-                                ],
-                                "type": "basic"
-                            },
-                            {
-                                "conditions": [
-                                    {
-                                        "name": "tab_layer",
-                                        "type": "variable_if",
-                                        "value": 1
-                                    },
-                                    {
-                                        "bundle_identifiers": [
-                                            "^com\\.mitchellh\\.ghostty$",
-                                            "^org\\.vim\\.MacVim$"
-                                        ],
-                                        "type": "frontmost_application_unless"
-                                    }
-                                ],
-                                "description": "Tab+k -> OmniWM focus",
-                                "from": {
-                                    "key_code": "k",
-                                    "modifiers": {
-                                        "optional": [
-                                            "caps_lock"
-                                        ]
-                                    }
-                                },
-                                "to": [
-                                    {
-                                        "key_code": "k",
-                                        "modifiers": [
-                                            "left_control",
-                                            "left_option",
-                                            "left_command"
-                                        ]
-                                    }
-                                ],
-                                "type": "basic"
-                            },
-                            {
-                                "conditions": [
-                                    {
-                                        "name": "tab_layer",
-                                        "type": "variable_if",
-                                        "value": 1
-                                    },
-                                    {
-                                        "bundle_identifiers": [
-                                            "^com\\.mitchellh\\.ghostty$",
-                                            "^org\\.vim\\.MacVim$"
-                                        ],
-                                        "type": "frontmost_application_if"
-                                    }
-                                ],
-                                "description": "Tab+l (Ghostty/MacVim) -> Alt+l for Vim/tmux/OmniWM edge nav",
-                                "from": {
-                                    "key_code": "l",
-                                    "modifiers": {
-                                        "optional": [
-                                            "caps_lock"
-                                        ]
-                                    }
-                                },
-                                "to": [
-                                    {
-                                        "key_code": "l",
-                                        "modifiers": [
-                                            "left_option"
-                                        ]
-                                    }
-                                ],
-                                "type": "basic"
-                            },
-                            {
-                                "conditions": [
-                                    {
-                                        "name": "tab_layer",
-                                        "type": "variable_if",
-                                        "value": 1
-                                    },
-                                    {
-                                        "bundle_identifiers": [
-                                            "^com\\.mitchellh\\.ghostty$",
-                                            "^org\\.vim\\.MacVim$"
-                                        ],
-                                        "type": "frontmost_application_unless"
-                                    }
-                                ],
-                                "description": "Tab+l -> OmniWM focus",
-                                "from": {
-                                    "key_code": "l",
-                                    "modifiers": {
-                                        "optional": [
-                                            "caps_lock"
-                                        ]
-                                    }
-                                },
-                                "to": [
-                                    {
-                                        "key_code": "l",
-                                        "modifiers": [
-                                            "left_control",
-                                            "left_option",
-                                            "left_command"
-                                        ]
-                                    }
-                                ],
-                                "type": "basic"
+                                ]
                             }
                         ]
                     },
@@ -5277,12 +4424,45 @@
                                 "type": "basic"
                             },
                             {
-                                "description": "Cmd+Caps Lock -> Cmd+Q (Close App)",
+                                "conditions": [
+                                    {
+                                        "bundle_identifiers": [
+                                            "^com\\.mitchellh\\.ghostty$"
+                                        ],
+                                        "type": "frontmost_application_if"
+                                    }
+                                ],
+                                "description": "Left Cmd+Caps Lock (Ghostty) -> Close focused window via OmniWM (keeps Yazi alive & seamless WS 2 Term relaunch)",
                                 "from": {
                                     "key_code": "caps_lock",
                                     "modifiers": {
                                         "mandatory": [
-                                            "command"
+                                            "left_command"
+                                        ],
+                                        "optional": [
+                                            "caps_lock"
+                                        ]
+                                    }
+                                },
+                                "to": [
+                                    {
+                                        "key_code": "grave_accent_and_tilde",
+                                        "modifiers": [
+                                            "left_control",
+                                            "left_option",
+                                            "left_command"
+                                        ]
+                                    }
+                                ],
+                                "type": "basic"
+                            },
+                            {
+                                "description": "Left Cmd+Caps Lock -> Cmd+Q (Close App)",
+                                "from": {
+                                    "key_code": "caps_lock",
+                                    "modifiers": {
+                                        "mandatory": [
+                                            "left_command"
                                         ],
                                         "optional": [
                                             "caps_lock"

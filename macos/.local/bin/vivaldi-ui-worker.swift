@@ -8,7 +8,7 @@ import IOKit
 // Ultra-low-latency Accessibility & Telemetry helper worker spawned by OmniWM.app (inherits OmniWM's AX TCC grant).
 // Responsibilities:
 //   1. Vivaldi View > Hide/Show UI + OmniWM blank/default bar toggle (YouTube windowed fullscreen)
-//   2. Global Right Cmd + f native macOS Fullscreen Space toggle (direct AXFullScreen write)
+//   2. Global Left Cmd + f native macOS Fullscreen Space toggle (direct AXFullScreen write)
 //   3. Notification Center Clear All / Native toggle (works with Always Hide native menu bar)
 //   4. Trackpad 3-finger horizontal swipe -> Ctrl+Opt+Cmd+Minus (identical non-empty MRU path to Left Cmd tap)
 //   5. On-demand Apple Silicon IOReport CPU/GPU frequency, power & frequency-normalized utilization

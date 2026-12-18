@@ -102,6 +102,8 @@ prepend_preloaders = [
 ]
 
 prepend_previewers = [
+	# Hide .DS_Store inside directory previews
+	{ url = "*/", run = "hide-ds-store" },
 	# Camera RAW: inline thumbnail + EXIF summary
 	{ url = "*.{arw,ARW,nef,NEF,raf,RAF,dng,DNG,cr2,CR2,cr3,CR3,orf,ORF,rw2,RW2}", run = "raw-preview" },
 	# Video / Audio / Image: inline thumbnail + mediainfo table

@@ -12,11 +12,11 @@
 > [!IMPORTANT]
 > **`vivaldi-ui-worker` 不只負責 Vivaldi！** 因為它由 `OmniWM.app` 直接啟動（`--ensure` 單例模式，無 `/bin/sh` 殘留）並繼承 macOS Accessibility 權限，目前同時承載 **4 項功能**：
 > 1. **Vivaldi YouTube 沉浸全螢幕**：點擊 `View > Hide/Show UI` 並切換 `blank`/`default` Top Bar 與 `vivaldi-fs` mark。
-> 2. **全域所有 App 的 `Right Cmd + f` 原生全螢幕**：直接寫入目標視窗的 `AXFullScreen` 屬性（在原生 Fullscreen Space 內外皆可可靠切換）。
+> 2. **全域所有 App 的 `Left Cmd + f` 原生全螢幕**：直接寫入目標視窗的 `AXFullScreen` 屬性（在原生 Fullscreen Space 內外皆可可靠切換）。
 > 3. **Dashboard 通知中心 `Clear All` 與 `Native` 按鈕**：因原生 Menu Bar 設為 Always Hide，OmniWM 內建點擊時鐘開啟通知中心的方式不可用，改由 worker 送出 `Fn+N` 與 AX 遍歷清除（於背景佇列執行，不阻塞 socket）。
 > 4. **三指左右滑非空 MRU 切換（`prev-ws`）**：由 `trackpad-mru-swipe` 直連 `/tmp/vivaldi_ui.sock` 觸發，送出與 `Left Cmd` 單擊完全相同的 `Ctrl+Opt+Cmd+Minus`（直達 `init.luau` `switchPrevNonEmpty()`）。
 >
-> **若未來想移除 Vivaldi 膠水，只需移除 Vivaldi 擴充套件即可，切勿刪除 `vivaldi-ui-worker` / `vivaldi-fs-host`**，否則會連帶搞壞所有 App 的 `Right Cmd + f`、通知中心按鈕與三指非空 MRU 切換。
+> **若未來想移除 Vivaldi 膠水，只需移除 Vivaldi 擴充套件即可，切勿刪除 `vivaldi-ui-worker` / `vivaldi-fs-host`**，否則會連帶搞壞所有 App 的 `Left Cmd + f`、通知中心按鈕與三指非空 MRU 切換。
 
 #### 完整呼叫鏈與檔案位置
 ```text
@@ -27,12 +27,12 @@ YouTube 按 f / Esc
                  └─ ~/.local/bin/vivaldi-fs-host (~2 MB, 2s socket timeout, 轉發至 /tmp/vivaldi_ui.sock)
                       └─ ~/.local/bin/vivaldi-ui-worker (由 OmniWM exec 啟動, 繼承 Accessibility, ~4 MB)
                            ├─ Vivaldi View > Hide/Show UI + shell profile blank/default + vivaldi-fs mark
-                           ├─ 全域 Right Cmd + f (AXFullScreen toggle)
+                           ├─ 全域 Left Cmd + f (AXFullScreen toggle)
                            └─ Notification Center Clear All / Native (背景佇列非阻塞)
 ```
 
 相關檔案：
-- 擴充原始碼：`~/code/dotfiles/macos/.config/vivaldi-windowed-fs/`（symlink → `~/.config/vivaldi-windowed-fs`）
+- 擴充原始碼：`~/code/dotfiles/macos/.config/vivaldi-windowed-fs/`（透過 `restore-dotfiles` / `backup-dotfiles` 複製同步至 `~/.config/vivaldi-windowed-fs`）
 - Native Messaging 註冊檔（在 `private-dotfiles`）：`~/Library/Application Support/Vivaldi/NativeMessagingHosts/com.andy.vivaldi_fs.json`
 - Host / Worker 原始碼：`~/code/dotfiles/macos/.local/bin/vivaldi-fs-host.swift`、`vivaldi-ui-worker.swift`
 - OmniWM 連動：`~/code/dotfiles/macos/.config/omniwm/init.luau`（透過 `exec` 啟動不殘留 `/bin/sh`，且每 30 秒內若 worker 消失會自動自癒重啟）
@@ -86,13 +86,13 @@ omniwmctl shell profile default
   - 風險 1：使用 Apple 私有框架 `MultitouchSupport.framework` 並硬編碼 96-byte `MTTouch` struct 佈局，未來 macOS 大改版若更動 ABI 可能失效或崩潰。
   - 風險 2：三指左右滑透過 `/tmp/vivaldi_ui.sock`（`prev-ws`）請 `vivaldi-ui-worker` 送出與 `Left Cmd` 單擊完全相同的 `Ctrl+Opt+Cmd+Minus`（直達 `init.luau` `switchPrevNonEmpty()`）；若 worker 暫時未啟動會自動 fallback 到 `omniwmctl command switch-workspace back-and-forth`。
   - 防護：透過 IOKit 監聽 `AppleMultitouchDevice` 熱插拔與系統喚醒事件（支援外接藍牙／USB Magic Trackpad），並以 `--ensure` 單例模式由 `init.luau` 每 30 秒切窗自癒。
-- **OmniWM `shell/` 目錄禁止使用 symlink（已改為 `copy_if_changed` 同步）**
-  - 檔案：`~/.config/omniwm/shell/{default,blank}/`（由 `provision.sh` 複製同步，修改 repo 內 widget 後執行 `./macos/provision.sh --skip-brew --skip-start` 即可由原生 FSEvents 熱重載，不需重啟 OmniWM）。
+- **OmniWM `shell/` 目錄禁止使用 symlink（全 macOS 設定皆已統一改為 `backup-dotfiles` / `restore-dotfiles` 實體檔複製同步）**
+  - 檔案：`~/.config/omniwm/shell/{default,blank}/`（修改 repo 內 widget 後執行 `restore-dotfiles` 即可由原生 FSEvents 熱重載，不需重啟 OmniWM；修改 live 檔後執行 `backup-dotfiles` 回寫 repo）。
   - 根因：OmniWM 的 `ShellDirectoryObservation.sync()` 硬編碼限制 `4 + sum(symlink.pathComponents.count) + shallowDirs <= 32`；在 `shell/` 下只要有 3 個以上 symlink 就會超限退化為每秒一次全樹 `fingerprint` 輪詢（閒置持續消耗 ~7.6% CPU）。改為實體檔後閒置 CPU 降至 **~0.1%**。
 - **OmniWM `shell/blank` 純黑覆蓋列**
   - 檔案：`~/code/dotfiles/macos/.config/omniwm/shell/blank/shell.luau`
-  - 風險：依賴 `overlappingMenuBar` 持續把原生 Menu Bar 壓出畫面，並刻意在 `trailing` 掛載 `0x0` 隱形 `control-center`（`blank/lib` 與 `blank/widgets/control-center` 由 `provision.sh` 複製維護）讓全螢幕模式仍可用三指手勢。
-- **`Right Cmd + b` 切換顯示原生 macOS Menu Bar**
+  - 風險：依賴 `overlappingMenuBar` 持續把原生 Menu Bar 壓出畫面，並刻意在 `trailing` 掛載 `0x0` 隱形 `control-center`（`blank/lib` 與 `blank/widgets/control-center` 由 `restore.sh` 複製維護）讓全螢幕模式仍可用三指手勢。
+- **`Left Cmd + b` 切換顯示原生 macOS Menu Bar**
   - 檔案：`init.luau` (`MOD .. "B"`) + `vivaldi-fs-host.swift` (`--menubar-show` / `--menubar-hide`)
   - 風險：透過寫入全域偏好 `_HIHideMenuBar` 並發送 `AppleInterfaceMenuBarHidingChangedNotification` 達成 `<2ms` 即時顯示／隱藏原生 Menu Bar（與 System Settings 的 `autohide menu bar` 同步）；若未來 macOS 更動該通知名稱，可改回呼叫 `osascript -e 'tell application "System Events" to set autohide menu bar of dock preferences to false/true'`。
 - **Dashboard 頻率加權 CPU／GPU 監控（On-Demand `IOReport`）**
@@ -117,7 +117,7 @@ omniwmctl shell profile default
 - **純黑桌面背景**：改用 macOS 原生內建純黑桌布（`/System/Library/Desktop Pictures/Solid Colors/Black.png`，桌面與鎖定畫面共用）＋ `defaults write com.apple.finder CreateDesktop -bool false` 隱藏桌面圖示（0 MB RAM、零常駐遮罩行程；已淘汰原本吃 61 MB RAM 的 `desktop-blackout`）。
 - **`mpv`**：`layout = "float"` + `border=no` + `fs=no` + `geometry=100%x100%+0+0` + `f`/右鍵/雙擊切換 `blank`/`default` Top Bar；預設採用 Apple Silicon 低功耗縮放（`spline36`/`bilinear`/`deband=no`），需要高畫質去色帶時按 `D` 切換或用 `mpv --profile=hq`。
 - **`Yazi`**：`~/.config/yazi/init.lua` 標準 DDS 標題設定與官方外掛。
-- **`Karabiner-Elements`**：已定案的永久鍵位層（`Right Cmd` 完整層、`Tab` 左手 `1..9` & `h/j/k/l`、`Left Cmd` 單擊 MRU、`Caps Lock` 功能鍵層；Profile 名稱保留為 `"OmniWM Trial"` 以免變動現有設定）。`provision.sh` 採用 copy 而非 symlink 以避免 Karabiner GUI 原子存檔破壞連結。
+- **`Karabiner-Elements`**：已定案的永久鍵位層（`Left Cmd` 完整 WM 層＋單擊 MRU、未衝突鍵保留原生 `Cmd`；`Right Cmd` 原生 macOS `Cmd`＋單擊 Caps Lock 切換輸入法；`Caps Lock` 功能鍵層且 `Caps + Left Cmd + hjkl` 優先於 WM 層；`Left Cmd + Caps` 關 App、`Right Cmd + Caps` 不關 App；已移除 `Tab` 層；Profile 名稱保留為 `"OmniWM Trial"` 以免變動現有設定）。採用 copy（`restore-dotfiles` / `backup-dotfiles`，權限 `600`）而非 symlink 以避免 Karabiner GUI 原子存檔破壞連結。
 - **開機自啟**：`~/Library/LaunchAgents/com.andy.omniwm-autostart.plist` 呼叫 `~/.local/bin/omniwm-mode boot`（啟動 OmniWM 與背景 helper 後切至 WS 2 `Term` 並自動開啟 Ghostty）。
 
 ---
@@ -125,9 +125,13 @@ omniwmctl shell profile default
 ## 4. 快速排查、急救與單一指令還原
 
 ```bash
-# 單一指令完整還原／修復（symlink、編譯 4 支 Swift binary、LaunchAgent、defaults、重啟 OmniWM）
+# 單一指令完整還原／修復（複製同步設定、編譯 4 支 Swift binary、LaunchAgent、defaults、重啟 OmniWM）
 ~/code/dotfiles/macos/provision.sh              # 含 Homebrew 套件檢查與安裝
-~/code/dotfiles/macos/provision.sh --skip-brew  # 跳過 Homebrew，快速重連與重編
+~/code/dotfiles/macos/provision.sh --skip-brew  # 跳過 Homebrew，快速同步與重編
+
+# 日常雙向設定同步（對應 Ubuntu 的 backup-dotfiles / restore-dotfiles）
+backup-dotfiles [--dry-run|--diff]              # $HOME -> dotfiles/macos & private-dotfiles/macos
+restore-dotfiles [--dry-run|--diff]             # dotfiles/macos & private-dotfiles/macos -> $HOME
 
 # 檢查所有常駐元件、IPC 與權限狀態
 omniwm-mode status

@@ -59,6 +59,7 @@ prepend_keymap = [
 	{ on = [ "o", "O" ], run = "open --interactive",                                 desc = "Open interactively" },
 
 	# macOS-specific workflow extras
+	{ on = "<Esc>", run = "plugin hide-ds-store -- escape", desc = "Clear selection/filter (keep .DS_Store hidden)" },
 	{ on = "!", run = 'shell "$SHELL" --block', desc = "Open shell here (same window)" },
 	{ on = "Y", run = [
 		'''shell 'osascript -l JavaScript -e "ObjC.import(\"AppKit\"); function run(a){const pb=\$.NSPasteboard.generalPasteboard; pb.clearContents; pb.writeObjects(\$(a.map(p=>\$.NSURL.fileURLWithPath(p))));}" -- %s' ''',

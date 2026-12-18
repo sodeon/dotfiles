@@ -37,6 +37,29 @@ pane_can_resize() {
     esac
 }
 
+omni_focus() {
+    local dir="$1"
+    if [[ "$dir" == "down" || "$dir" == "up" ]]; then
+        local ws_line ws_name layout
+        ws_line="$("$OMNI_CTL" query workspaces --focused --fields raw-name,layout --format tsv 2>/dev/null | tail -n 1)"
+        ws_name="$(printf '%s' "$ws_line" | cut -f2)"
+        layout="$(printf '%s' "$ws_line" | cut -f4)"
+        if [[ "$layout" == "niri" && -n "$ws_name" && "$ws_name" != "-" ]]; then
+            local fcol col_count
+            fcol="$("$OMNI_CTL" query windows --focused --fields column-index --format tsv 2>/dev/null | tail -n 1 | cut -f11)"
+            if [[ -n "$fcol" && "$fcol" != "-" ]]; then
+                col_count="$("$OMNI_CTL" query windows --workspace "$ws_name" --fields column-index --format tsv 2>/dev/null | tail -n +2 | cut -f11 | grep -cx "$fcol" || true)"
+            else
+                col_count=1
+            fi
+            if [[ "${col_count:-1}" -le 1 ]]; then
+                [[ "$dir" == "down" ]] && dir="right" || dir="left"
+            fi
+        fi
+    fi
+    "$OMNI_CTL" command focus "$dir" >/dev/null 2>&1 || true
+}
+
 focus() {
     local dir="$1"
     if [[ -n "${TMUX-}" ]] && exists_another_pane_in_direction "$dir"; then
@@ -47,7 +70,7 @@ focus() {
             right) tmux select-pane -R ;;
         esac
     elif omni_ready; then
-        "$OMNI_CTL" command focus "$dir" >/dev/null 2>&1 || true
+        omni_focus "$dir"
     fi
 }
 

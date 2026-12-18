@@ -1,5 +1,5 @@
 --!strict
--- OmniWM v0.9.5 programmatic rules, in-process MRU/auto-return lifecycle, and Tab-Layer keymap
+-- OmniWM v0.9.5 programmatic rules, in-process MRU/auto-return lifecycle, and Left-Cmd Layer keymap
 -- All key chords below are emitted by Karabiner-Elements ("OmniWM Trial" profile) for <1ms zero-fork dispatch.
 
 local wm = omniwm
@@ -49,6 +49,9 @@ wm.rule({ bundleId = "com.apple.archiveutility", layout = "float" })
 local MAX_HISTORY = 20
 local wsHistory: { string } = {}
 local lastLaunchAt: { [string]: number } = {}
+local pendingTermRelaunchUntil: number = 0
+local pendingCloseOldTermId: string? = nil
+local pendingCloseOldTermPid: number? = nil
 local lastBarWindowId: string? = nil
 local desiredBarBlank: boolean = false
 local nativeMenuBarOpen: boolean = false
@@ -524,9 +527,54 @@ wm.on("window.fullscreen", function(e: ConfigWindowFullscreen)
     end
 end, { reads = WS_READS })
 
--- Auto-route & follow media viewers (mpv / Preview / Photos / QuickTime) to WS 9 (Viewer) + pitch-black Top Bar
+local function countWindowsForPid(windows: { ConfigWindowRow }?, pid: number?): number
+    if not windows or not pid then
+        return 0
+    end
+    local n = 0
+    for _, w in windows do
+        if w.pid == pid then
+            n += 1
+        end
+    end
+    return n
+end
+
+-- Borderless Ghostty (window-decoration = none) has no AXCloseButton, so OmniWM's
+-- AX window close fails on it. When the Ghostty PID owns only this single window
+-- (standard for `open -na Ghostty`), SIGTERM closes it cleanly without AXCloseButton.
+local function closeGhosttySafely(winId: string?, pid: number?, windows: { ConfigWindowRow }?)
+    if pid and countWindowsForPid(windows, pid) <= 1 then
+        wm.launch({ "/bin/kill", "-TERM", tostring(pid) })
+        return
+    end
+    if winId then
+        pcall(function()
+            wm.dispatch("window", "close", winId)
+        end)
+    end
+end
+
+-- Auto-route & follow media viewers (mpv / Preview / Photos / QuickTime) to WS 9 (Viewer) + pitch-black Top Bar,
+-- and route auto-relaunched WS 2 (Term) Ghostty windows back onto WS 2 even if macOS focused another app first.
 wm.on("window.open", function(e: ConfigWindowEdge)
     local w = findWindowById(e.windows, e.id)
+    if w and w.bundleId == "com.mitchellh.ghostty" and not isYaziWindow(w) and os.clock() <= pendingTermRelaunchUntil then
+        pendingTermRelaunchUntil = 0
+        local oldId = pendingCloseOldTermId
+        local oldPid = pendingCloseOldTermPid
+        pendingCloseOldTermId = nil
+        pendingCloseOldTermPid = nil
+        if w.workspace ~= "2" then
+            wm.dispatch("window", "move-to-workspace", e.id, "2")
+        end
+        wm.dispatch(cmd.switchWorkspace("2"))
+        wm.dispatch("window", "focus", e.id)
+        if oldId and oldId ~= e.id then
+            closeGhosttySafely(oldId, oldPid, e.windows)
+        end
+        return
+    end
     if not isMediaViewerWindow(w) then
         return
     end
@@ -543,9 +591,33 @@ wm.on("window.open", function(e: ConfigWindowEdge)
     setTopBarBlank(e.shell, e.workspaceBar, true)
 end, { reads = WS_READS })
 
--- Auto-jump to previous non-empty workspace when closing the last window of active WS
--- (Applies to WS 2 as well on MacBook Air so Ghostty isn't force-relaunched unnecessarily)
+local function autoLaunchForWorkspace(wsNum: string, cooldownSeconds: number?)
+    local now = os.clock()
+    local cooldown = cooldownSeconds or 2.5
+    if lastLaunchAt[wsNum] and (now - lastLaunchAt[wsNum]) < cooldown then
+        return
+    end
+    lastLaunchAt[wsNum] = now
+
+    if wsNum == "1" then
+        wm.openApp("com.vivaldi.Vivaldi")
+    elseif wsNum == "2" then
+        pendingTermRelaunchUntil = os.clock() + 3.0
+        wm.launch({ "/usr/bin/open", "-na", "Ghostty" })
+    elseif wsNum == "3" then
+        wm.launch({ "/usr/bin/open", "-na", "Ghostty", "--args", "-e", "/opt/homebrew/bin/yazi" })
+    elseif wsNum == "4" then
+        wm.openApp("com.google.antigravity")
+    end
+end
+
+-- Auto-relaunch Ghostty when closing the last window on WS 2 (Term), matching Linux hypr-watch-window;
+-- on all other workspaces, jump back to previous non-empty workspace (falling back to WS 2).
 wm.on("window.close", function(e: ConfigWindowEdge)
+    if pendingCloseOldTermId == e.id then
+        pendingCloseOldTermId = nil
+        pendingCloseOldTermPid = nil
+    end
     if e.bundleId == "com.vivaldi.Vivaldi" then
         local closedHadFsMark = false
         if e.marks then
@@ -569,16 +641,29 @@ wm.on("window.close", function(e: ConfigWindowEdge)
         end
     end
     local cur = findFocusedWorkspace(e.workspaces)
-    if not cur then
+    local closedWs = e.workspaceName or (cur and cur.name) or nil
+    if not closedWs then
         return
     end
-    if e.workspaceName and e.workspaceName ~= cur.name then
+    -- Always keep WS 2 (Term) alive if its last window closed, even when macOS shifted focus
+    -- to another app/workspace before window.close fired (e.g. Right Cmd+W or process exit).
+    if closedWs == "2" then
+        if countWindowsOnWorkspace("2", e.workspaces, e.windows) == 0 then
+            autoLaunchForWorkspace("2", 0.5)
+            wm.dispatch(cmd.switchWorkspace("2"))
+        end
+        return
+    end
+    if not cur or closedWs ~= cur.name then
         return
     end
     if countWindowsOnWorkspace(cur.name, e.workspaces, e.windows) == 0 then
         local target = findPrevNonEmptyWorkspace(cur.name, e.workspaces, e.windows)
         if target then
             wm.dispatch(cmd.switchWorkspace(target))
+        else
+            wm.dispatch(cmd.switchWorkspace("2"))
+            autoLaunchForWorkspace("2", 0.5)
         end
     end
 end, { reads = WS_READS })
@@ -586,26 +671,9 @@ end, { reads = WS_READS })
 --------------------------------------------------------------------------------
 -- 3. Smart Workspace Switching (Never duplicates already-open WS 1-4 apps)
 --------------------------------------------------------------------------------
-local function autoLaunchForWorkspace(wsNum: string)
-    local now = os.clock()
-    if lastLaunchAt[wsNum] and (now - lastLaunchAt[wsNum]) < 2.5 then
-        return
-    end
-    lastLaunchAt[wsNum] = now
-
-    if wsNum == "1" then
-        wm.openApp("com.vivaldi.Vivaldi")
-    elseif wsNum == "2" then
-        wm.launch({ "/usr/bin/open", "-na", "Ghostty" })
-    elseif wsNum == "3" then
-        wm.launch({ "/usr/bin/open", "-na", "Ghostty", "--args", "-e", "/opt/homebrew/bin/yazi" })
-    elseif wsNum == "4" then
-        wm.openApp("com.google.antigravity")
-    end
-end
 
 -- MRU previous non-empty workspace (shared by Left Command tap, 3-finger horizontal swipe,
--- Right Cmd + '-', and pressing current WS again)
+-- Left Cmd + '-', and pressing current WS again)
 local function switchPrevNonEmpty(ctx: ConfigContext)
     local cur = findFocusedWorkspace(ctx.workspaces)
     local curName = cur and cur.name or nil
@@ -623,7 +691,7 @@ end
 for i = 1, 9 do
     local wsNum = tostring(i)
 
-    -- Right Cmd / Tab + 1..9 -> switch workspace (pressing current WS again triggers MRU back-and-forth)
+    -- Left Cmd + 1..9 -> switch workspace (pressing current WS again triggers MRU back-and-forth)
     wm.keymap.set(MOD .. wsNum, function(ctx: ConfigContext)
         local cur = findFocusedWorkspace(ctx.workspaces)
         if cur and cur.name == wsNum then
@@ -645,7 +713,7 @@ for i = 1, 9 do
         end
     end, { reads = WS_READS, label = "Workspace " .. wsNum })
 
-    -- Right Cmd + Shift + 1..9 -> move focused window to workspace
+    -- Left Cmd + Shift + 1..9 -> move focused window to workspace
     wm.keymap.set(MOD_SHIFT .. wsNum, cmd.moveToWorkspace(wsNum), { label = "Move to Workspace " .. wsNum })
 end
 
@@ -654,23 +722,55 @@ wm.keymap.set(MOD .. "Minus", switchPrevNonEmpty, { reads = WS_READS, label = "P
 --------------------------------------------------------------------------------
 -- 4. Focus, Move, Layout, Fullscreen, Overview, Quake & Scratchpad
 --------------------------------------------------------------------------------
--- Focus (Right Cmd / Tab + h/j/k/l; Ghostty/MacVim send Left Option+hjkl to Vim/tmux first)
+-- Focus (Left Cmd + h/j/k/l; Ghostty/MacVim send Left Option+hjkl to Vim/tmux first)
+-- In Niri 100%-wide stacked workspaces (single-window columns), j/k cycle next/prev window
+-- just like h/l; in Dwindle or multi-window Niri columns, j/k navigate vertically as usual.
+local function focusVerticalOrStacked(ctx: ConfigContext, dir: "up" | "down")
+    local cur = findFocusedWorkspace(ctx.workspaces)
+    if cur and cur.layout == "niri" then
+        local focused = findFocusedWindow(ctx.windows, ctx.focusTarget)
+        local colSize = 1
+        if focused then
+            if focused.columnSize and focused.columnSize > 1 then
+                colSize = focused.columnSize
+            elseif focused.column and ctx.windows then
+                local count = 0
+                for _, w in ctx.windows do
+                    if not w.scratchpad and w.workspace == focused.workspace and w.column == focused.column then
+                        count += 1
+                    end
+                end
+                colSize = count
+            end
+        end
+        if colSize <= 1 then
+            wm.dispatch(cmd.focus(if dir == "down" then "right" else "left"))
+            return
+        end
+    end
+    wm.dispatch(cmd.focus(dir))
+end
+
 wm.keymap.set(MOD .. "H", cmd.focus("left"), { label = "Focus Left" })
-wm.keymap.set(MOD .. "J", cmd.focus("down"), { label = "Focus Down" })
-wm.keymap.set(MOD .. "K", cmd.focus("up"), { label = "Focus Up" })
+wm.keymap.set(MOD .. "J", function(ctx: ConfigContext)
+    focusVerticalOrStacked(ctx, "down")
+end, { reads = { "workspaces", "windows", "focusTarget", "details" }, label = "Focus Down / Stacked Next" })
+wm.keymap.set(MOD .. "K", function(ctx: ConfigContext)
+    focusVerticalOrStacked(ctx, "up")
+end, { reads = { "workspaces", "windows", "focusTarget", "details" }, label = "Focus Up / Stacked Prev" })
 wm.keymap.set(MOD .. "L", cmd.focus("right"), { label = "Focus Right" })
 
--- Move window/column (Right Cmd + Shift + h/j/k/l)
+-- Move window/column (Left Cmd + Shift + h/j/k/l)
 wm.keymap.set(MOD_SHIFT .. "H", cmd.move("left"), { label = "Move Left" })
 wm.keymap.set(MOD_SHIFT .. "J", cmd.move("down"), { label = "Move Down" })
 wm.keymap.set(MOD_SHIFT .. "K", cmd.move("up"), { label = "Move Up" })
 wm.keymap.set(MOD_SHIFT .. "L", cmd.move("right"), { label = "Move Right" })
 
--- Cycle windows within active workspace (Right Cmd + d / Shift + d)
+-- Cycle windows within active workspace (Left Cmd + d / Shift + d)
 wm.keymap.set(MOD .. "D", cmd.focus("right"), { label = "Cycle Window Next" })
 wm.keymap.set(MOD_SHIFT .. "D", cmd.focus("left"), { label = "Cycle Window Prev" })
 
--- Column Tabbed Stack (Right Cmd + s), Dwindle Toggle Split / Niri 100%↔50% (Right Cmd + a), Instant 100% (Right Cmd + =)
+-- Column Tabbed Stack (Left Cmd + s), Dwindle Toggle Split / Niri 100%↔50% (Left Cmd + a), Instant 100% (Left Cmd + =)
 wm.keymap.set(MOD .. "S", cmd.toggleColumnTabbed(), { label = "Toggle Column Tabbed" })
 wm.keymap.set(MOD .. "A", function(ctx: ConfigContext)
     local cur = findFocusedWorkspace(ctx.workspaces)
@@ -682,32 +782,49 @@ wm.keymap.set(MOD .. "A", function(ctx: ConfigContext)
 end, { reads = { "workspaces", "details" }, label = "Toggle Split (Dwindle) / Cycle Width (Niri)" })
 wm.keymap.set(MOD .. "Equal", cmd.toggleContainerFullPrimarySpan(), { label = "Toggle Full Width" })
 
--- Width Resize (Right Cmd + Ctrl + h / l mapped via LeftBracket / RightBracket for clean repeat)
+-- Width Resize (Left Cmd + Ctrl + h / l mapped via LeftBracket / RightBracket for clean repeat)
 wm.keymap.set(MOD .. "LeftBracket", cmd.resize("horizontal", "shrink"), { repeatWhileHeld = true, label = "Shrink Width" })
 wm.keymap.set(MOD .. "RightBracket", cmd.resize("horizontal", "grow"), { repeatWhileHeld = true, label = "Grow Width" })
 
--- Right Cmd + f -> macOS native Fullscreen Space (direct AXFullScreen toggle on frontmost app;
+-- Left Cmd + f -> macOS native Fullscreen Space (direct AXFullScreen toggle on frontmost app;
 -- works reliably both entering from an OmniWM WS and exiting back from a native Fullscreen Space)
 wm.keymap.set(MOD .. "F", function()
     launchHelper("vivaldi-fs-host", "--to-native-fs")
 end, { label = "Toggle macOS Native Fullscreen" })
 wm.keymap.set(MOD_SHIFT .. "Space", cmd.toggleFocusedWindowFloating(), { label = "Toggle Floating" })
 wm.keymap.set(MOD .. "Space", cmd.toggleFloatingFocus(), { label = "Toggle Floating Focus" })
-wm.keymap.set(MOD .. "Grave", cmd.closeFocusedWindow(), { label = "Close Focused Window" })
+wm.keymap.set(MOD .. "Grave", function(ctx: ConfigContext)
+    local cur = findFocusedWorkspace(ctx.workspaces)
+    local focused = findFocusedWindow(ctx.windows, ctx.focusTarget)
+    if focused and focused.bundleId == "com.mitchellh.ghostty" then
+        if cur and cur.name == "2" and not isYaziWindow(focused)
+            and countWindowsOnWorkspace("2", ctx.workspaces, ctx.windows) <= 1 then
+            pendingCloseOldTermId = focused.id
+            pendingCloseOldTermPid = focused.pid
+            autoLaunchForWorkspace("2", 0.5)
+            return
+        end
+        closeGhosttySafely(focused.id, focused.pid, ctx.windows)
+        return
+    end
+    pcall(function()
+        wm.dispatch(cmd.closeFocusedWindow())
+    end)
+end, { reads = WS_READS, label = "Close Focused Window" })
 
--- New Ghostty Terminal (Right Cmd + Return)
+-- New Ghostty Terminal (Left Cmd + Return)
 wm.keymap.set(MOD .. "Return", wm.act.launch({ "/usr/bin/open", "-na", "Ghostty" }), { label = "New Ghostty Terminal" })
 
--- Overview (Right Cmd + o), Quake Terminal (Right Cmd + n), Scratchpad Slot 1 (Right Cmd + / & Shift + /)
+-- Overview (Left Cmd + o), Quake Terminal (Left Cmd + n), Scratchpad Slot 1 (Left Cmd + / & Shift + /)
 wm.keymap.set(MOD .. "O", cmd.toggleOverview(), { label = "Toggle Overview" })
 wm.keymap.set(MOD .. "N", cmd.toggleQuakeTerminal(), { label = "Toggle Quake Terminal" })
 wm.keymap.set(MOD .. "Slash", cmd.scratchpad("toggle", 1), { label = "Toggle Scratchpad 1" })
 wm.keymap.set(MOD_SHIFT .. "Slash", cmd.scratchpad("assign", 1), { label = "Assign to Scratchpad 1" })
 
 -- Native macOS Menu Bar access:
---   Right Cmd + m         -> fuzzy-search current app's macOS menus (Command Palette menu mode)
---   Right Cmd + Shift + m -> popup current app's macOS menu bar at cursor (Menu Anywhere)
---   Right Cmd + b         -> swap OmniWM Top Bar <-> macOS native Menu Bar (toggles _HIHideMenuBar)
+--   Left Cmd + m         -> fuzzy-search current app's macOS menus (Command Palette menu mode)
+--   Left Cmd + Shift + m -> popup current app's macOS menu bar at cursor (Menu Anywhere)
+--   Left Cmd + b         -> swap OmniWM Top Bar <-> macOS native Menu Bar (toggles _HIHideMenuBar)
 wm.keymap.set(MOD .. "M", cmd.openCommandPalette("menu"), { label = "Search App Menus" })
 wm.keymap.set(MOD_SHIFT .. "M", cmd.openMenuAnywhere(), { label = "Open Menu Anywhere" })
 wm.keymap.set(MOD .. "B", function(ctx: ConfigContext)
