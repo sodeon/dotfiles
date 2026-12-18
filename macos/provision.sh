@@ -91,7 +91,7 @@ if [[ "$SKIP_BREW" == "0" ]]; then
         exit 1
     fi
 
-    FORMULAE=(tmux yazi mpv ffmpeg jq fd ripgrep fzf zoxide)
+    FORMULAE=(tmux yazi mpv ffmpeg jq fd ripgrep fzf zoxide switchaudio-osx)
     for pkg in "${FORMULAE[@]}"; do
         if ! brew list --formula "$pkg" >/dev/null 2>&1; then
             brew install "$pkg"
@@ -128,29 +128,40 @@ if [[ -d "$OMNI_SHELL_SRC" && ! -d "$OMNI_SHELL_DST/lib" ]]; then
     ok "Seeded ~/.config/omniwm/shell/default from OmniWM.app"
 fi
 
-# OmniWM core configs
+# OmniWM core configs (outside shell/, safe to symlink)
 link_item "$SCRIPT_DIR/.config/omniwm/settings.luau" "$HOME/.config/omniwm/settings.luau"
 link_item "$SCRIPT_DIR/.config/omniwm/init.luau"     "$HOME/.config/omniwm/init.luau"
 
-# OmniWM shell profiles (default & blank)
-link_item "$SCRIPT_DIR/.config/omniwm/shell/default/shell.luau" "$HOME/.config/omniwm/shell/default/shell.luau"
-link_item "$SCRIPT_DIR/.config/omniwm/shell/blank/shell.luau"   "$HOME/.config/omniwm/shell/blank/shell.luau"
+# OmniWM shell profiles & forked widgets: MUST be regular copies (NOT symlinks)!
+# OmniWM's ShellDirectoryObservation caps (4 + sum(symlink.pathComponents.count) + shallowDirs) <= 32;
+# even 3 symlinks under ~/.config/omniwm/shell/ overflow 32 and fall back to 1 Hz full-tree polling (~7.6% idle CPU).
+copy_dir_files() {
+    local src_dir="$1"
+    local dst_dir="$2"
+    if [[ -L "$dst_dir" ]]; then
+        rm -f "$dst_dir"
+    fi
+    mkdir -p "$dst_dir"
+    local f fname
+    for f in "$src_dir/"*.luau; do
+        [[ -f "$f" ]] || continue
+        fname="$(basename "$f")"
+        copy_if_changed "$f" "$dst_dir/$fname" 644
+    done
+}
 
-# Ensure blank profile can load the invisible 0x0 control-center anchor (for 3-finger MRU & swipe-down in fullscreen)
-mkdir -p "$HOME/.config/omniwm/shell/blank/widgets"
-link_item "$HOME/.config/omniwm/shell/default/lib"                       "$HOME/.config/omniwm/shell/blank/lib"
-link_item "$SCRIPT_DIR/.config/omniwm/shell/widgets/control-center"      "$HOME/.config/omniwm/shell/blank/widgets/control-center"
+copy_if_changed "$SCRIPT_DIR/.config/omniwm/shell/default/shell.luau" "$HOME/.config/omniwm/shell/default/shell.luau" 644
+copy_if_changed "$SCRIPT_DIR/.config/omniwm/shell/blank/shell.luau"   "$HOME/.config/omniwm/shell/blank/shell.luau"   644
+
+# Ensure blank profile has real copies of lib/ and control-center/ (0x0 anchor for 3-finger gestures in fullscreen)
+copy_dir_files "$HOME/.config/omniwm/shell/default/lib"                  "$HOME/.config/omniwm/shell/blank/lib"
+copy_dir_files "$SCRIPT_DIR/.config/omniwm/shell/widgets/control-center" "$HOME/.config/omniwm/shell/blank/widgets/control-center"
 
 # Forked OmniShell widgets (default profile)
 for wdir in "$SCRIPT_DIR/.config/omniwm/shell/widgets/"*; do
     [[ -d "$wdir" ]] || continue
     wname="$(basename "$wdir")"
-    mkdir -p "$HOME/.config/omniwm/shell/default/widgets/$wname"
-    for f in "$wdir/"*.luau; do
-        [[ -f "$f" ]] || continue
-        fname="$(basename "$f")"
-        link_item "$f" "$HOME/.config/omniwm/shell/default/widgets/$wname/$fname"
-    done
+    copy_dir_files "$wdir" "$HOME/.config/omniwm/shell/default/widgets/$wname"
 done
 
 # Vivaldi windowed-fullscreen extension
@@ -203,9 +214,11 @@ compile_swift() {
     ok "Compiled $(basename "$out")"
 }
 
-compile_swift "$SCRIPT_DIR/.local/bin/desktop-blackout.swift"   "$HOME/.local/bin/desktop-blackout"   -framework AppKit -framework CoreGraphics
+# Remove retired desktop-blackout binary if present (replaced by native solid black wallpaper + CreateDesktop=false)
+rm -f "$HOME/.local/bin/desktop-blackout"
+
 compile_swift "$SCRIPT_DIR/.local/bin/peek-status.swift"        "$HOME/.local/bin/peek-status"        -framework AppKit -framework IOKit
-compile_swift "$SCRIPT_DIR/.local/bin/trackpad-mru-swipe.swift" "$HOME/.local/bin/trackpad-mru-swipe"
+compile_swift "$SCRIPT_DIR/.local/bin/trackpad-mru-swipe.swift" "$HOME/.local/bin/trackpad-mru-swipe" -framework IOKit
 compile_swift "$SCRIPT_DIR/.local/bin/vivaldi-fs-host.swift"    "$HOME/.local/bin/vivaldi-fs-host"
 compile_swift "$SCRIPT_DIR/.local/bin/vivaldi-ui-worker.swift"  "$HOME/.local/bin/vivaldi-ui-worker"  -framework AppKit -framework ApplicationServices
 
@@ -240,9 +253,20 @@ defaults write NSGlobalDomain AppleAccentColor -int -1
 defaults write NSGlobalDomain AppleAquaColorVariant -int 6
 defaults write com.adobe.LightroomClassicCC7 NSRequiresAquaSystemAppearance -bool NO
 
+# Solid pure-black wallpaper (shared across desktop & lock screen) + hide Finder desktop icons (0 MB RAM)
+prev_cd="$(defaults read com.apple.finder CreateDesktop 2>/dev/null || echo "")"
+defaults write com.apple.finder CreateDesktop -bool false
+if [[ "$prev_cd" != "0" && "$prev_cd" != "false" ]]; then
+    killall Finder >/dev/null 2>&1 || true
+fi
+BLACK_WALLPAPER="/System/Library/Desktop Pictures/Solid Colors/Black.png"
+if [[ -f "$BLACK_WALLPAPER" ]]; then
+    osascript -e "tell application \"System Events\" to tell every desktop to set picture to \"${BLACK_WALLPAPER}\"" >/dev/null 2>&1 || true
+fi
+
 osascript -e 'tell application "System Events" to set autohide of dock preferences to true' >/dev/null 2>&1 || true
 osascript -e 'tell application "System Events" to set autohide menu bar of dock preferences to true' >/dev/null 2>&1 || true
-ok "Applied Dock, Menu Bar, Graphite accent, Spaces & Lightroom defaults"
+ok "Applied Dock, Menu Bar, solid black wallpaper, Graphite accent, Spaces & Lightroom defaults"
 
 # ------------------------------------------------------------------------------
 # 6. Optional private-dotfiles companion restore

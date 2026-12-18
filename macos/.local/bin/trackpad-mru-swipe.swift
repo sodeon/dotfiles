@@ -1,12 +1,30 @@
 import Darwin
 import Foundation
+import IOKit
+import IOKit.pwr_mgt
 
 // Event-driven 3-finger trackpad gesture daemon:
 // - 3-finger horizontal swipe (left or right) -> Same non-empty MRU logic as Left Cmd tap (init.luau switchPrevNonEmpty)
 // - 3-finger swipe DOWN                       -> Toggle unified OmniWM Control Center + Notifications popout
 // - 3-finger swipe UP                         -> Yields cleanly to macOS native Mission Control
 // - 4-finger swipe                            -> Yields cleanly to OmniWM Niri scroll
-// Uses macOS MultitouchSupport.framework; 0.0% idle CPU, zero GPU/window overhead.
+// - Hotplug & sleep/wake aware (IOKit AppleMultitouchDevice + system power notifications)
+// - Singleton --ensure mode for automatic self-healing from OmniWM init.luau
+// Uses macOS MultitouchSupport.framework; 0.0% idle CPU, ~7 MB RAM, zero AppKit/GPU overhead.
+
+let pidPath = "/tmp/trackpad_mru_swipe.pid"
+let ensureMode = CommandLine.arguments.contains("--ensure")
+
+if let oldStr = try? String(contentsOfFile: pidPath, encoding: .utf8),
+   let oldPid = Int32(oldStr.trimmingCharacters(in: .whitespacesAndNewlines)),
+   oldPid > 1 && oldPid != getpid() {
+    if ensureMode && kill(oldPid, 0) == 0 {
+        exit(0)
+    }
+    kill(oldPid, SIGTERM)
+    usleep(50_000)
+}
+try? "\(getpid())".write(toFile: pidPath, atomically: true, encoding: .utf8)
 
 struct MTPoint {
     var x: Float
@@ -43,6 +61,7 @@ typealias MTContactCallback = @convention(c) (MTDeviceRef?, UnsafeMutableRawPoin
 typealias MTDeviceCreateListFn = @convention(c) () -> Unmanaged<CFArray>?
 typealias MTRegisterCallbackFn = @convention(c) (MTDeviceRef, MTContactCallback) -> Void
 typealias MTDeviceStartFn = @convention(c) (MTDeviceRef, Int32) -> Void
+typealias MTDeviceStopFn = @convention(c) (MTDeviceRef) -> Void
 
 final class SwipeTracker {
     private let lock = NSLock()
@@ -116,6 +135,14 @@ final class SwipeTracker {
         dispatchQueue.async {
             self.runOmni(["shell", "toggle", "control-center"])
         }
+    }
+
+    func resetGestureState() {
+        lock.lock()
+        tracking = false
+        triggered = false
+        lockedVertical = false
+        lock.unlock()
     }
 
     func handleFrame(touches: UnsafeMutablePointer<MTTouch>?, count: Int32, timestamp: Double) {
@@ -222,25 +249,144 @@ guard let createListSym = dlsym(handle, "MTDeviceCreateList"),
 let mtCreateList = unsafeBitCast(createListSym, to: MTDeviceCreateListFn.self)
 let mtRegister = unsafeBitCast(registerSym, to: MTRegisterCallbackFn.self)
 let mtStart = unsafeBitCast(startSym, to: MTDeviceStartFn.self)
+let mtUnregister: MTRegisterCallbackFn? = dlsym(handle, "MTUnregisterContactFrameCallback").map {
+    unsafeBitCast($0, to: MTRegisterCallbackFn.self)
+}
+let mtStop: MTDeviceStopFn? = dlsym(handle, "MTDeviceStop").map {
+    unsafeBitCast($0, to: MTDeviceStopFn.self)
+}
 
-var retainedDevices: [AnyObject] = []
-if let list = mtCreateList()?.takeRetainedValue() as? [AnyObject] {
-    retainedDevices = list
-    for obj in list {
-        let dev = Unmanaged.passUnretained(obj).toOpaque()
-        mtRegister(dev, mtCallback)
-        mtStart(dev, 0)
+final class DeviceManager {
+    private var attached: [UInt: AnyObject] = [:]
+    private var pendingRefresh: DispatchWorkItem?
+
+    func syncDevices(forceRestart: Bool = false) {
+        guard let list = mtCreateList()?.takeRetainedValue() as? [AnyObject] else {
+            return
+        }
+        var current: [UInt: AnyObject] = [:]
+        for obj in list {
+            let ptr = Unmanaged.passUnretained(obj).toOpaque()
+            current[UInt(bitPattern: ptr)] = obj
+        }
+
+        // Detach removed devices (or all on wake forceRestart)
+        for (key, obj) in attached {
+            if forceRestart || current[key] == nil {
+                let ptr = Unmanaged.passUnretained(obj).toOpaque()
+                mtUnregister?(ptr, mtCallback)
+                mtStop?(ptr)
+            }
+        }
+        if forceRestart {
+            attached.removeAll()
+        }
+
+        // Attach newly discovered devices (e.g., external Bluetooth/USB Magic Trackpad)
+        for (key, obj) in current {
+            if attached[key] == nil {
+                let ptr = Unmanaged.passUnretained(obj).toOpaque()
+                mtRegister(ptr, mtCallback)
+                mtStart(ptr, 0)
+            }
+        }
+        attached = current
+        tracker.resetGestureState()
     }
+
+    func scheduleSync(delay: TimeInterval, forceRestart: Bool = false) {
+        pendingRefresh?.cancel()
+        let item = DispatchWorkItem { [weak self] in
+            self?.syncDevices(forceRestart: forceRestart)
+        }
+        pendingRefresh = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
+    }
+}
+
+let deviceManager = DeviceManager()
+deviceManager.syncDevices()
+
+// IOKit hotplug notifications for AppleMultitouchDevice (external Magic Trackpad connect/disconnect)
+func drainIterator(_ iter: io_iterator_t) -> Bool {
+    var sawAny = false
+    while case let svc = IOIteratorNext(iter), svc != 0 {
+        sawAny = true
+        IOObjectRelease(svc)
+    }
+    return sawAny
+}
+
+var matchedIter: io_iterator_t = 0
+var terminatedIter: io_iterator_t = 0
+let notifyPort = IONotificationPortCreate(kIOMainPortDefault)
+if let notifyPort = notifyPort {
+    CFRunLoopAddSource(CFRunLoopGetMain(), IONotificationPortGetRunLoopSource(notifyPort).takeUnretainedValue(), .defaultMode)
+
+    let matchCb: IOServiceMatchingCallback = { _, iter in
+        if drainIterator(iter) {
+            deviceManager.scheduleSync(delay: 0.4, forceRestart: false)
+        }
+    }
+    let termCb: IOServiceMatchingCallback = { _, iter in
+        if drainIterator(iter) {
+            deviceManager.scheduleSync(delay: 0.2, forceRestart: false)
+        }
+    }
+
+    if let matchDict = IOServiceMatching("AppleMultitouchDevice") {
+        if IOServiceAddMatchingNotification(notifyPort, kIOMatchedNotification, matchDict, matchCb, nil, &matchedIter) == KERN_SUCCESS {
+            _ = drainIterator(matchedIter)
+        }
+    }
+    if let termDict = IOServiceMatching("AppleMultitouchDevice") {
+        if IOServiceAddMatchingNotification(notifyPort, kIOTerminatedNotification, termDict, termCb, nil, &terminatedIter) == KERN_SUCCESS {
+            _ = drainIterator(terminatedIter)
+        }
+    }
+}
+
+// IOKit system sleep/wake notifications (re-attach trackpads after wake without delaying sleep)
+let kMsgCanSystemSleep: UInt32 = 0xe0000270
+let kMsgSystemWillSleep: UInt32 = 0xe0000280
+let kMsgSystemHasPoweredOn: UInt32 = 0xe0000300
+
+var powerNotifyPort: IONotificationPortRef?
+var powerNotifier: io_object_t = 0
+var rootPowerPort: io_connect_t = 0
+
+let powerCallback: IOServiceInterestCallback = { _, _, messageType, messageArgument in
+    switch messageType {
+    case kMsgCanSystemSleep, kMsgSystemWillSleep:
+        if rootPowerPort != 0 {
+            IOAllowPowerChange(rootPowerPort, Int(bitPattern: messageArgument))
+        }
+    case kMsgSystemHasPoweredOn:
+        deviceManager.scheduleSync(delay: 0.6, forceRestart: true)
+    default:
+        break
+    }
+}
+
+rootPowerPort = IORegisterForSystemPower(nil, &powerNotifyPort, powerCallback, &powerNotifier)
+if rootPowerPort != 0, let pPort = powerNotifyPort {
+    CFRunLoopAddSource(CFRunLoopGetMain(), IONotificationPortGetRunLoopSource(pPort).takeUnretainedValue(), .defaultMode)
 }
 
 signal(SIGTERM, SIG_IGN)
 signal(SIGINT, SIG_IGN)
 let sigQueue = DispatchQueue(label: "com.andy.trackpad-mru-swipe.signals")
 let termSrc = DispatchSource.makeSignalSource(signal: SIGTERM, queue: sigQueue)
-termSrc.setEventHandler { _exit(0) }
+termSrc.setEventHandler {
+    unlink(pidPath)
+    _exit(0)
+}
 termSrc.resume()
 let intSrc = DispatchSource.makeSignalSource(signal: SIGINT, queue: sigQueue)
-intSrc.setEventHandler { _exit(0) }
+intSrc.setEventHandler {
+    unlink(pidPath)
+    _exit(0)
+}
 intSrc.resume()
 
 CFRunLoopRun()

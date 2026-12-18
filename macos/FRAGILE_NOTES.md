@@ -85,9 +85,13 @@ omniwmctl shell profile default
   - 檔案：`~/code/dotfiles/macos/.local/bin/trackpad-mru-swipe.swift` → `~/.local/bin/trackpad-mru-swipe`
   - 風險 1：使用 Apple 私有框架 `MultitouchSupport.framework` 並硬編碼 96-byte `MTTouch` struct 佈局，未來 macOS 大改版若更動 ABI 可能失效或崩潰。
   - 風險 2：三指左右滑透過 `/tmp/vivaldi_ui.sock`（`prev-ws`）請 `vivaldi-ui-worker` 送出與 `Left Cmd` 單擊完全相同的 `Ctrl+Opt+Cmd+Minus`（直達 `init.luau` `switchPrevNonEmpty()`）；若 worker 暫時未啟動會自動 fallback 到 `omniwmctl command switch-workspace back-and-forth`。
+  - 防護：透過 IOKit 監聽 `AppleMultitouchDevice` 熱插拔與系統喚醒事件（支援外接藍牙／USB Magic Trackpad），並以 `--ensure` 單例模式由 `init.luau` 每 30 秒切窗自癒。
+- **OmniWM `shell/` 目錄禁止使用 symlink（已改為 `copy_if_changed` 同步）**
+  - 檔案：`~/.config/omniwm/shell/{default,blank}/`（由 `provision.sh` 複製同步，修改 repo 內 widget 後執行 `./macos/provision.sh --skip-brew --skip-start` 即可由原生 FSEvents 熱重載，不需重啟 OmniWM）。
+  - 根因：OmniWM 的 `ShellDirectoryObservation.sync()` 硬編碼限制 `4 + sum(symlink.pathComponents.count) + shallowDirs <= 32`；在 `shell/` 下只要有 3 個以上 symlink 就會超限退化為每秒一次全樹 `fingerprint` 輪詢（閒置持續消耗 ~7.6% CPU）。改為實體檔後閒置 CPU 降至 **~0.1%**。
 - **OmniWM `shell/blank` 純黑覆蓋列**
   - 檔案：`~/code/dotfiles/macos/.config/omniwm/shell/blank/shell.luau`
-  - 風險：依賴 `overlappingMenuBar` 持續把原生 Menu Bar 壓出畫面，並刻意在 `trailing` 掛載 `0x0` 隱形 `control-center`（需確保 `~/.config/omniwm/shell/blank/lib` 與 `widgets/control-center` symlink 存在，由 `provision.sh` 維護）讓全螢幕模式仍可用三指手勢。
+  - 風險：依賴 `overlappingMenuBar` 持續把原生 Menu Bar 壓出畫面，並刻意在 `trailing` 掛載 `0x0` 隱形 `control-center`（`blank/lib` 與 `blank/widgets/control-center` 由 `provision.sh` 複製維護）讓全螢幕模式仍可用三指手勢。
 - **`Right Cmd + b` 切換顯示原生 macOS Menu Bar**
   - 檔案：`init.luau` (`MOD .. "B"`) + `vivaldi-fs-host.swift` (`--menubar-show` / `--menubar-hide`)
   - 風險：透過寫入全域偏好 `_HIHideMenuBar` 並發送 `AppleInterfaceMenuBarHidingChangedNotification` 達成 `<2ms` 即時顯示／隱藏原生 Menu Bar（與 System Settings 的 `autohide menu bar` 同步）；若未來 macOS 更動該通知名稱，可改回呼叫 `osascript -e 'tell application "System Events" to set autohide menu bar of dock preferences to false/true'`。
@@ -106,7 +110,7 @@ omniwmctl shell profile default
 
 ## 3. 低脆弱度（標準公開 API／穩定設定）
 
-- **`desktop-blackout`**：公開 `NSWindow`（`desktopWindow + 1`），自動監聽 `didChangeScreenParametersNotification`，支援多螢幕與任意解析度。
+- **純黑桌面背景**：改用 macOS 原生內建純黑桌布（`/System/Library/Desktop Pictures/Solid Colors/Black.png`，桌面與鎖定畫面共用）＋ `defaults write com.apple.finder CreateDesktop -bool false` 隱藏桌面圖示（0 MB RAM、零常駐遮罩行程；已淘汰原本吃 61 MB RAM 的 `desktop-blackout`）。
 - **`mpv`**：`layout = "float"` + `border=no` + `fs=no` + `geometry=100%x100%+0+0` + `f`/右鍵/雙擊切換 `blank`/`default` Top Bar；預設採用 Apple Silicon 低功耗縮放（`spline36`/`bilinear`/`deband=no`），需要高畫質去色帶時按 `D` 切換或用 `mpv --profile=hq`。
 - **`Yazi`**：`~/.config/yazi/init.lua` 標準 DDS 標題設定與官方外掛。
 - **`Karabiner-Elements`**：已定案的永久鍵位層（`Right Cmd` 完整層、`Tab` 左手 `1..9` & `h/j/k/l`、`Left Cmd` 單擊 MRU、`Caps Lock` 功能鍵層；Profile 名稱保留為 `"OmniWM Trial"` 以免變動現有設定）。`provision.sh` 採用 copy 而非 symlink 以避免 Karabiner GUI 原子存檔破壞連結。
@@ -117,7 +121,7 @@ omniwmctl shell profile default
 ## 4. 快速排查、急救與單一指令還原
 
 ```bash
-# 單一指令完整還原／修復（symlink、編譯 5 支 Swift binary、LaunchAgent、defaults、重啟 OmniWM）
+# 單一指令完整還原／修復（symlink、編譯 4 支 Swift binary、LaunchAgent、defaults、重啟 OmniWM）
 ~/code/dotfiles/macos/provision.sh              # 含 Homebrew 套件檢查與安裝
 ~/code/dotfiles/macos/provision.sh --skip-brew  # 跳過 Homebrew，快速重連與重編
 

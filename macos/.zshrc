@@ -135,7 +135,7 @@ bindkey '\e,' copy-earlier-word
 # External tools
 #--------------------------------------------------------------------------------------------------------------
 # Added by Antigravity CLI installer
-export PATH="/Users/andy/.local/bin:$PATH"
+export PATH="$HOME/.local/bin:$PATH"
 
 # OmniWM: let Alt+h/j/k/l (sent by Right Cmd / Tab + h/j/k/l in Ghostty) cross into OmniWM from bare zsh
 if [[ -o interactive ]]; then

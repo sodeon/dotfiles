@@ -52,8 +52,8 @@ local lastLaunchAt: { [string]: number } = {}
 local lastBarWindowId: string? = nil
 local desiredBarBlank: boolean = false
 local nativeMenuBarOpen: boolean = false
-local lastWorkerCheckAt: number = -999
-local VIVALDI_FS_HOST = "/Users/andy/.local/bin/vivaldi-fs-host"
+local lastHelperCheckAt: number = -999
+local localBin: string? = nil
 local WS_READS: { ConfigRead } = { "workspaces", "windows", "workspaceBar", "shell", "focusTarget", "marks", "details" }
 local MON_READS: { ConfigRead } = { "monitors", "frames", "details" }
 local lastMonGeo: { [string]: string } = {}
@@ -127,13 +127,57 @@ local function publishMonitorGeometries(monitors: { ConfigMonitorRow }?)
     end
 end
 
-local function ensureVivaldiWorker()
-    local now = os.clock()
-    if (now - lastWorkerCheckAt) < 30 then
+local function resolveLocalBin(onReady: (() -> ())?)
+    wm.launch({ "/usr/bin/printenv", "HOME" }, function(res: ConfigLaunchResult)
+        if res.status == "exited" and res.code == 0 and res.stdout then
+            local home = string.gsub(res.stdout, "%s+$", "")
+            if home ~= "" then
+                localBin = home .. "/.local/bin"
+                wm.store.set("local_bin", localBin)
+                if onReady then
+                    onReady()
+                end
+            end
+        end
+    end)
+end
+
+local function launchHelper(name: string, arg: string?)
+    if not localBin then
+        local cached = wm.store.get("local_bin")
+        if type(cached) == "string" and cached ~= "" then
+            localBin = cached
+        end
+    end
+    if localBin then
+        local path = localBin .. "/" .. name
+        if arg then
+            wm.launch({ path, arg })
+        else
+            wm.launch({ path })
+        end
         return
     end
-    lastWorkerCheckAt = now
-    wm.launch({ "/Users/andy/.local/bin/vivaldi-ui-worker", "--ensure" })
+    resolveLocalBin(function()
+        if localBin then
+            local path = localBin .. "/" .. name
+            if arg then
+                wm.launch({ path, arg })
+            else
+                wm.launch({ path })
+            end
+        end
+    end)
+end
+
+local function ensureHelpers(force: boolean?)
+    local now = os.clock()
+    if not force and (now - lastHelperCheckAt) < 30 then
+        return
+    end
+    lastHelperCheckAt = now
+    launchHelper("vivaldi-ui-worker", "--ensure")
+    launchHelper("trackpad-mru-swipe", "--ensure")
 end
 
 local function hasMark(marks: { ConfigMarkRow }?, name: string): boolean
@@ -233,7 +277,7 @@ local function setTopBarBlank(shell: ConfigShellReport?, wb: ConfigWorkspaceBar?
     end
     if nativeMenuBarOpen or not barVisible then
         nativeMenuBarOpen = false
-        wm.launch({ VIVALDI_FS_HOST, "--menubar-hide" })
+        launchHelper("vivaldi-fs-host", "--menubar-hide")
     end
     local curProfile = shell and shell.profile or nil
     local targetProfile = if wantBlank then "blank" else "default"
@@ -433,12 +477,15 @@ end, { reads = WS_READS })
 
 wm.timer({ afterSeconds = 1 }, function(ctx: ConfigContext)
     publishMonitorGeometries(ctx.monitors)
-    ensureVivaldiWorker()
+    resolveLocalBin(function()
+        ensureHelpers(true)
+    end)
 end, { reads = MON_READS })
 
 wm.on("config.reloaded", function(e: ConfigReloadEvent)
     lastMonGeo = {}
     publishMonitorGeometries(e.monitors)
+    resolveLocalBin(nil)
 end, { reads = MON_READS })
 
 wm.on("monitor.added", function(e: ConfigMonitorEdge)
@@ -458,7 +505,7 @@ wm.on("monitor.focused", function(e: ConfigMonitorEvent)
 end, { reads = MON_READS })
 
 wm.on("window.active", function(e: ConfigWindowEvent)
-    ensureVivaldiWorker()
+    ensureHelpers(false)
     local w = findWindowById(e.windows, e.id) or findFocusedWindow(e.windows, e.focusTarget)
     syncTopBarForWindow(w, e.shell, e.workspaceBar, false, e.marks)
 end, { reads = WS_READS })
@@ -466,7 +513,7 @@ end, { reads = WS_READS })
 wm.on("window.fullscreen", function(e: ConfigWindowFullscreen)
     local w = findWindowById(e.windows, e.id) or findFocusedWindow(e.windows, e.focusTarget)
     if (w and w.bundleId == "com.vivaldi.Vivaldi") or e.bundleId == "com.vivaldi.Vivaldi" then
-        wm.launch({ VIVALDI_FS_HOST, "--invalidate" })
+        launchHelper("vivaldi-fs-host", "--invalidate")
     end
     lastBarWindowId = e.id
     if e.fullscreen then
@@ -518,7 +565,7 @@ wm.on("window.close", function(e: ConfigWindowEdge)
             end
         end
         if closedHadFsMark or remainingVivaldi == 0 then
-            wm.launch({ VIVALDI_FS_HOST, "--reset" })
+            launchHelper("vivaldi-fs-host", "--reset")
         end
     end
     local cur = findFocusedWorkspace(e.workspaces)
@@ -641,7 +688,9 @@ wm.keymap.set(MOD .. "RightBracket", cmd.resize("horizontal", "grow"), { repeatW
 
 -- Right Cmd + f -> macOS native Fullscreen Space (direct AXFullScreen toggle on frontmost app;
 -- works reliably both entering from an OmniWM WS and exiting back from a native Fullscreen Space)
-wm.keymap.set(MOD .. "F", wm.act.launch({ VIVALDI_FS_HOST, "--to-native-fs" }), { label = "Toggle macOS Native Fullscreen" })
+wm.keymap.set(MOD .. "F", function()
+    launchHelper("vivaldi-fs-host", "--to-native-fs")
+end, { label = "Toggle macOS Native Fullscreen" })
 wm.keymap.set(MOD_SHIFT .. "Space", cmd.toggleFocusedWindowFloating(), { label = "Toggle Floating" })
 wm.keymap.set(MOD .. "Space", cmd.toggleFloatingFocus(), { label = "Toggle Floating Focus" })
 wm.keymap.set(MOD .. "Grave", cmd.closeFocusedWindow(), { label = "Close Focused Window" })
@@ -668,18 +717,18 @@ wm.keymap.set(MOD .. "B", function(ctx: ConfigContext)
     if barVisible then
         nativeMenuBarOpen = true
         wm.dispatch(cmd.toggleWorkspaceBar())
-        wm.launch({ VIVALDI_FS_HOST, "--menubar-show" })
+        launchHelper("vivaldi-fs-host", "--menubar-show")
     else
         nativeMenuBarOpen = false
         wm.dispatch(cmd.toggleWorkspaceBar())
-        wm.launch({ VIVALDI_FS_HOST, "--menubar-hide" })
+        launchHelper("vivaldi-fs-host", "--menubar-hide")
     end
 end, { reads = WS_READS, label = "Toggle OmniWM Top Bar / Reveal macOS Menu Bar" })
 
 -- Exported Flex commands for OmniShell widgets (work reliably even with Always Hide native menu bar)
 wm.command("clear-all-notifications", function()
-    wm.launch({ VIVALDI_FS_HOST, "--clear-notifications" })
+    launchHelper("vivaldi-fs-host", "--clear-notifications")
 end, { fromWidgets = true })
 wm.command("open-native-notifications", function()
-    wm.launch({ VIVALDI_FS_HOST, "--toggle-notifications" })
+    launchHelper("vivaldi-fs-host", "--toggle-notifications")
 end, { fromWidgets = true })

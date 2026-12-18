@@ -15,7 +15,6 @@ WM_PROFILE="OmniWM Trial"
 PLIST_LABEL="com.andy.omniwm-autostart"
 PLIST_PATH="$HOME/Library/LaunchAgents/${PLIST_LABEL}.plist"
 
-BLACKOUT_BIN="$HOME/.local/bin/desktop-blackout"
 SWIPE_BIN="$HOME/.local/bin/trackpad-mru-swipe"
 
 select_profile() {
@@ -82,7 +81,6 @@ start_session() {
     fi
 
     ensure_hidden_chrome
-    start_daemon "$BLACKOUT_BIN" "desktop-blackout"
     start_daemon "$SWIPE_BIN" "trackpad-mru-swipe"
     select_profile "$WM_PROFILE" "$kb_retries" || echo "  [WARN] Could not switch Karabiner profile yet" >&2
 
@@ -167,7 +165,7 @@ cmd_restart() {
 }
 
 cmd_status() {
-    local cur_prof omni_state ipc_state dock_ah mb_ah bo_state sw_state v_state auto_state
+    local cur_prof omni_state ipc_state dock_ah mb_ah sw_state v_state auto_state
     cur_prof=$("$KARABINER_CLI" --show-current-profile-name 2>/dev/null || echo "unknown")
     if [[ -f "$PLIST_PATH" ]]; then
         auto_state="enabled (LaunchAgent: $PLIST_LABEL)"
@@ -176,7 +174,6 @@ cmd_status() {
     fi
     omni_state=$(pgrep -x OmniWM >/dev/null 2>&1 && echo "running (pid $(pgrep -x OmniWM | head -n 1))" || echo "stopped")
     ipc_state=$([[ -x "$OMNIWM_CTL" ]] && "$OMNIWM_CTL" ping >/dev/null 2>&1 && echo "connected (pong)" || echo "offline")
-    bo_state=$(pgrep -x desktop-blackout >/dev/null 2>&1 && echo "running (pid $(pgrep -x desktop-blackout | head -n 1))" || echo "stopped")
     sw_state=$(pgrep -x trackpad-mru-swipe >/dev/null 2>&1 && echo "running (pid $(pgrep -x trackpad-mru-swipe | head -n 1))" || echo "stopped")
     v_state=$(pgrep -x vivaldi-ui-worker >/dev/null 2>&1 && echo "running (pid $(pgrep -x vivaldi-ui-worker | head -n 1))" || echo "stopped")
     dock_ah=$(defaults read com.apple.dock autohide 2>/dev/null || echo "0")
@@ -186,7 +183,6 @@ cmd_status() {
     printf "Karabiner Profile : %s\n" "$cur_prof"
     printf "OmniWM App        : %s\n" "$omni_state"
     printf "OmniWM IPC        : %s\n" "$ipc_state"
-    printf "Desktop Blackout  : %s\n" "$bo_state"
     printf "Trackpad MRU      : %s\n" "$sw_state"
     printf "Vivaldi UI Worker : %s\n" "$v_state"
     printf "Dock Autohide     : %s\n" "$dock_ah"
