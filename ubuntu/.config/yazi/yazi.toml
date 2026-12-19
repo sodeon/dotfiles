@@ -85,6 +85,9 @@ prepend_rules = [
 	{ mime = "video/*", use = [ "video", "reveal" ] },
 	# Audio
 	{ mime = "audio/*", use = [ "audio", "video", "reveal" ] },
+	# HTML (must precede text/* so Enter/l opens in default web browser; O still offers edit)
+	{ url = "*.{html,htm,xhtml,HTML,HTM,XHTML}", use = [ "open", "edit", "reveal" ] },
+	{ mime = "text/html",                        use = [ "open", "edit", "reveal" ] },
 	# Text / Code
 	{ mime = "text/*", use = [ "edit", "open", "reveal" ] },
 	{ mime = "application/{json,ndjson,javascript,xml,x-sh,toml,yaml}", use = [ "edit", "open", "reveal" ] },
