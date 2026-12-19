@@ -14,6 +14,7 @@ local settings: OmniWMSettings = {
         workspaceAutoBackAndForth = false,
         workspaceSwitchWrapAround = false,
         restoreReopenedAppWindows = false,
+        showSecureInputExplanation = false,
         preventSleepEnabled = false,
         updateChecksEnabled = true,
     },
