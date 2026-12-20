@@ -46,3 +46,4 @@ command -v code >/dev/null && code --list-extensions > vscode-extensions.list ||
 rm -f .local/share/applications/wine-extension-*
 rm -f .local/share/applications/mimeinfo.cache
 rm -f bin/jav_rename.sh bin/*/jav_rename.sh
+rm -rf bin/hypr/__pycache__ .config/fcitx5/conf/cached_layouts .config/gtk-3.0/bookmarks
