@@ -695,38 +695,6 @@
                                 ]
                             },
                             {
-                                "description": "LeftCmd+- -> Previous non-empty WS",
-                                "from": {
-                                    "key_code": "hyphen",
-                                    "modifiers": {
-                                        "optional": [
-                                            "caps_lock"
-                                        ],
-                                        "mandatory": [
-                                            "left_command"
-                                        ]
-                                    }
-                                },
-                                "to": [
-                                    {
-                                        "key_code": "hyphen",
-                                        "modifiers": [
-                                            "left_control",
-                                            "left_option",
-                                            "left_command"
-                                        ]
-                                    }
-                                ],
-                                "type": "basic",
-                                "conditions": [
-                                    {
-                                        "name": "caps_layer",
-                                        "type": "variable_unless",
-                                        "value": 1
-                                    }
-                                ]
-                            },
-                            {
                                 "conditions": [
                                     {
                                         "name": "caps_layer",
@@ -1782,38 +1750,6 @@
                                 "to": [
                                     {
                                         "key_code": "a",
-                                        "modifiers": [
-                                            "left_control",
-                                            "left_option",
-                                            "left_command"
-                                        ]
-                                    }
-                                ],
-                                "type": "basic",
-                                "conditions": [
-                                    {
-                                        "name": "caps_layer",
-                                        "type": "variable_unless",
-                                        "value": 1
-                                    }
-                                ]
-                            },
-                            {
-                                "description": "LeftCmd+= -> Toggle full width",
-                                "from": {
-                                    "key_code": "equal_sign",
-                                    "modifiers": {
-                                        "optional": [
-                                            "caps_lock"
-                                        ],
-                                        "mandatory": [
-                                            "left_command"
-                                        ]
-                                    }
-                                },
-                                "to": [
-                                    {
-                                        "key_code": "equal_sign",
                                         "modifiers": [
                                             "left_control",
                                             "left_option",

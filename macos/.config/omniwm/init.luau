@@ -769,7 +769,7 @@ end, { reads = WS_READS })
 --------------------------------------------------------------------------------
 
 -- MRU previous non-empty workspace (shared by Left Command tap, 3-finger horizontal swipe,
--- Left Cmd + '-', and pressing current WS again)
+-- and pressing current WS again; Left Cmd + '-' is released back to native apps)
 local function switchPrevNonEmpty(ctx: ConfigContext)
     local cur = findFocusedWorkspace(ctx.workspaces)
     local curName = cur and cur.name or nil
@@ -830,6 +830,7 @@ for i = 1, 9 do
     end, { reads = WS_READS, label = "Move to Workspace " .. wsNum })
 end
 
+-- Invoked by Left Command tap (to_if_alone in Karabiner); Left Cmd + '-' passes through to apps
 wm.keymap.set(MOD .. "Minus", switchPrevNonEmpty, { reads = WS_READS, label = "Previous Non-Empty Workspace" })
 
 --------------------------------------------------------------------------------
@@ -971,7 +972,8 @@ wm.keymap.set(MOD .. "A", function(ctx: ConfigContext)
         dispatchAction(cmd.setWorkspaceLayout("dwindle"))
     end
 end, { reads = { "workspaces", "details" }, label = "Toggle Split (Dwindle) / Exit Stacked to Split" })
-wm.keymap.set(MOD .. "Equal", cmd.toggleContainerFullPrimarySpan(), { label = "Toggle Full Width" })
+-- Released Left Cmd + '=' back to native apps (Zoom In)
+-- wm.keymap.set(MOD .. "Equal", cmd.toggleContainerFullPrimarySpan(), { label = "Toggle Full Width" })
 
 -- Width & Height Resize (Left Cmd + Ctrl + h/j/k/l mapped via [Shift+]LeftBracket / RightBracket for clean repeat)
 wm.keymap.set(MOD .. "LeftBracket", cmd.resize("horizontal", "shrink"), { repeatWhileHeld = true, label = "Shrink Width" })
