@@ -34,6 +34,29 @@ process_workers = 5
 image_alloc     = 1073741824 # 1 GiB for high-res photos & RAW
 image_bound     = [ 15000, 15000 ]
 
+[input]
+# Sized for ~182-col fullscreen foot (128 cols ≈ 70%); Yazi auto-clamps on narrower windows.
+rename_origin = "hovered"
+rename_offset = [ 0, 1, 128, 3 ]
+shell_origin  = "top-center"
+shell_offset  = [ 0, 2, 128, 3 ]
+cd_origin     = "top-center"
+cd_offset     = [ 0, 2, 128, 3 ]
+create_origin = "top-center"
+create_offset = [ 0, 2, 128, 3 ]
+search_origin = "top-center"
+search_offset = [ 0, 2, 90, 3 ]
+filter_origin = "top-center"
+filter_offset = [ 0, 2, 80, 3 ]
+find_origin   = "top-center"
+find_offset   = [ 0, 2, 80, 3 ]
+
+[confirm]
+delete_origin    = "center"
+delete_offset    = [ 0, 0, 128, 20 ]
+overwrite_origin = "center"
+overwrite_offset = [ 0, 0, 128, 15 ]
+
 [opener]
 edit = [
 	{ run = "${EDITOR:-vim} %s", desc = "vim",  for = "unix", block = true },

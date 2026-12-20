@@ -74,6 +74,7 @@ prepend_keymap = [
 	{ on = "A",          run = "rename --cursor=end",        desc = "Rename at end" },
 	{ on = "I",          run = "rename --cursor=start",      desc = "Rename at start" },
 	{ on = "V",          run = 'shell --block "vidir"',      desc = "Bulk rename via vidir (or select + r)" },
+	{ on = "d",          run = "noop",                       desc = "Disabled (use D to permanently delete)" },
 	{ on = "=",          run = "plugin chmod",               desc = "Chmod selected files" },
 	{ on = "<C-v>",      run = "visual_mode",                desc = "Visual selection mode" },
 	{ on = [ "u", "v" ], run = "escape --select",            desc = "Clear selection" },
@@ -110,14 +111,13 @@ prepend_keymap = [
 	{ on = [ ",", "r" ], run = "plugin ranger-toggles -- sort-reverse",          desc = "Reverse current sort order" },
 	{ on = [ ",", "z" ], run = "sort random --reverse=no",                       desc = "Sort randomly" },
 
-	# Goto shortcuts (Ranger parity + Yazi Trash VFS)
+	# Goto shortcuts (Ranger parity)
 	{ on = [ "g", "C" ], run = "cd ~/.config",     desc = "Go to ~/.config" },
 	{ on = [ "g", "e" ], run = "cd /etc",          desc = "Go to /etc" },
 	{ on = [ "g", "u" ], run = "cd /usr",          desc = "Go to /usr" },
 	{ on = [ "g", "M" ], run = "cd /mnt",          desc = "Go to /mnt" },
 	{ on = [ "g", "p" ], run = "cd /tmp",          desc = "Go to /tmp" },
 	{ on = [ "g", "r" ], run = "cd /",             desc = "Go to /" },
-	{ on = [ "g", "x" ], run = "plugin trash",     desc = "Go to trash bin" },
 ]
 
 [tasks]
