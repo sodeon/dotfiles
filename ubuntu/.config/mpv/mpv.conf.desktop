@@ -108,6 +108,7 @@ hwdec=auto
 # dither=error-diffusion # Very high GPU usage requirements. Geforce 2070 can handle up to 1440p, not 4K.
 deband=yes
 deband-iterations=2
+deband-threshold=24
 correct-downscaling=yes
 linear-downscaling=yes
 sigmoid-upscaling=yes

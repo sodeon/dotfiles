@@ -295,11 +295,35 @@ else
     has_scale_cuda=0
 fi
 
-# Auto-detect Dual-NVENC split_encode_mode support (FFmpeg >= 6.1 / nv-codec-headers >= 12.1)
+# Auto-detect NVENC capabilities (FFmpeg 7.x / 8.x + Blackwell NVENC SDK 13.0)
 nvenc_help=$(ffmpeg -hide_banner -h encoder=hevc_nvenc 2>/dev/null || true)
+
+# Disable split-frame encoding for higher compression efficiency
+# (batch concurrency already saturates both NVENC engines on Dual-NVENC GPUs)
 declare -a split_enc_args=()
 if grep -q "split_encode_mode" <<< "$nvenc_help"; then
-    split_enc_args=(-split_encode_mode 2)
+    split_enc_args=(-split_encode_mode disabled)
+fi
+
+# Prefer Blackwell UHQ tune + explicit -tf_level 0 (preserves microtexture without temporal smoothing)
+declare -a nvenc_tune_args=(-tune hq)
+nvenc_bf=4
+if grep -qE '^[[:space:]]+uhq[[:space:]]+' <<< "$nvenc_help"; then
+    nvenc_tune_args=(-tune uhq)
+    nvenc_bf=5
+    if grep -q -- "-tf_level" <<< "$nvenc_help"; then
+        nvenc_tune_args+=(-tf_level 0)
+    fi
+fi
+
+declare -a lookahead_lvl_args=()
+if grep -q -- "-lookahead_level" <<< "$nvenc_help"; then
+    lookahead_lvl_args=(-lookahead_level auto)
+fi
+
+has_highbitdepth=0
+if grep -q -- "-highbitdepth" <<< "$nvenc_help"; then
+    has_highbitdepth=1
 fi
 
 declare -a file_queue=()
@@ -488,7 +512,45 @@ handle_ffmpeg_stream() {
     }' >&4
 }
 
-# Tier 1: Archival 100% GPU (NVDEC -> scale_cuda 10-bit -> NVENC main10)
+# Tier 1a: Archival 100% GPU Zero-Copy 10-bit (NVDEC -> NVENC main10 -highbitdepth 1, no scale_cuda resampling)
+# Note: -threads 1 prevents exceeding NVDEC's 32-surface hardware limit; -vf "format=cuda" blocks silent CPU decode fallback
+run_nvenc_10bit_zerocopy() {
+    local slot="$1"
+    local short_name="$2"
+    local total_dur="$3"
+    local rel_path="$4"
+    local in_file="$5"
+    local out_file="$6"
+    local preset="$7"
+    local cq="$8"
+    local maxrate="$9"
+    local bufsize="${10}"
+    local c_prim="${11}"
+    local c_trc="${12}"
+    local c_spc="${13}"
+
+    ffmpeg -nostdin -hide_banner -loglevel warning -stats -stats_period 0.5 -y \
+        -ignore_unknown -reinit_filter 0 -noautorotate \
+        -threads 1 -filter_threads 1 \
+        -hwaccel cuda -hwaccel_output_format cuda \
+        -i "$in_file" \
+        -map_metadata 0 \
+        -map 0:v:0 -map 0:a? -map 0:s? \
+        -vf "format=cuda,setparams=color_primaries=${c_prim}:color_trc=${c_trc}:colorspace=${c_spc}" \
+        -c:v hevc_nvenc -profile:v main10 -highbitdepth 1 -preset "$preset" "${nvenc_tune_args[@]}" "${split_enc_args[@]}" \
+        -rc vbr -cq "$cq" -b:v 0 -maxrate "${maxrate}k" -bufsize "${bufsize}k" \
+        -multipass fullres -rc-lookahead 32 "${lookahead_lvl_args[@]}" -bf "$nvenc_bf" -b_ref_mode middle \
+        -spatial-aq 1 -aq-strength 8 -temporal-aq 1 \
+        -color_primaries "$c_prim" -color_trc "$c_trc" -colorspace "$c_spc" \
+        -fps_mode passthrough \
+        -tag:v hvc1 \
+        -c:a copy \
+        -c:s mov_text \
+        -movflags +faststart+use_metadata_tags \
+        "$out_file" 2> >(handle_ffmpeg_stream "$slot" "$short_name" "$total_dur" "$rel_path")
+}
+
+# Tier 1b: Archival 100% GPU 10-bit via scale_cuda (handles odd dimensions, non-4:2:0 GPU formats, or older FFmpeg)
 run_nvenc_10bit_cuda() {
     local slot="$1"
     local short_name="$2"
@@ -506,14 +568,15 @@ run_nvenc_10bit_cuda() {
 
     ffmpeg -nostdin -hide_banner -loglevel warning -stats -stats_period 0.5 -y \
         -ignore_unknown -reinit_filter 0 -noautorotate \
-        -hwaccel cuda -hwaccel_output_format cuda -extra_hw_frames 32 \
+        -threads 1 -filter_threads 1 \
+        -hwaccel cuda -hwaccel_output_format cuda \
         -i "$in_file" \
         -map_metadata 0 \
         -map 0:v:0 -map 0:a? -map 0:s? \
-        -vf "scale_cuda=format=p010le:passthrough=0" \
-        -c:v hevc_nvenc -profile:v main10 -preset "$preset" -tune hq "${split_enc_args[@]}" \
+        -vf "scale_cuda=w=trunc(iw/2)*2:h=trunc(ih/2)*2:format=p010le,setparams=color_primaries=${c_prim}:color_trc=${c_trc}:colorspace=${c_spc}" \
+        -c:v hevc_nvenc -profile:v main10 -preset "$preset" "${nvenc_tune_args[@]}" "${split_enc_args[@]}" \
         -rc vbr -cq "$cq" -b:v 0 -maxrate "${maxrate}k" -bufsize "${bufsize}k" \
-        -multipass qres -rc-lookahead 20 -bf 4 -b_ref_mode middle \
+        -multipass fullres -rc-lookahead 32 "${lookahead_lvl_args[@]}" -bf "$nvenc_bf" -b_ref_mode middle \
         -spatial-aq 1 -aq-strength 8 -temporal-aq 1 \
         -color_primaries "$c_prim" -color_trc "$c_trc" -colorspace "$c_spc" \
         -fps_mode passthrough \
@@ -524,7 +587,7 @@ run_nvenc_10bit_cuda() {
         "$out_file" 2> >(handle_ffmpeg_stream "$slot" "$short_name" "$total_dur" "$rel_path")
 }
 
-# Tier 2: Archival 100% GPU Zero-Copy 8-bit (NVDEC -> NVENC main)
+# Tier 2: Archival 100% GPU Zero-Copy 8-bit fallback (NVDEC -> NVENC main, strictly GPU-only via format=cuda)
 run_nvenc_8bit_zerocopy() {
     local slot="$1"
     local short_name="$2"
@@ -542,13 +605,15 @@ run_nvenc_8bit_zerocopy() {
 
     ffmpeg -nostdin -hide_banner -loglevel warning -stats -stats_period 0.5 -y \
         -ignore_unknown -reinit_filter 0 -noautorotate \
-        -hwaccel cuda -hwaccel_output_format cuda -extra_hw_frames 32 \
+        -threads 1 -filter_threads 1 \
+        -hwaccel cuda -hwaccel_output_format cuda \
         -i "$in_file" \
         -map_metadata 0 \
         -map 0:v:0 -map 0:a? -map 0:s? \
-        -c:v hevc_nvenc -profile:v main -preset "$preset" -tune hq "${split_enc_args[@]}" \
+        -vf "format=cuda,setparams=color_primaries=${c_prim}:color_trc=${c_trc}:colorspace=${c_spc}" \
+        -c:v hevc_nvenc -profile:v main -preset "$preset" "${nvenc_tune_args[@]}" "${split_enc_args[@]}" \
         -rc vbr -cq "$cq" -b:v 0 -maxrate "${maxrate}k" -bufsize "${bufsize}k" \
-        -multipass qres -rc-lookahead 20 -bf 4 -b_ref_mode middle \
+        -multipass fullres -rc-lookahead 32 "${lookahead_lvl_args[@]}" -bf "$nvenc_bf" -b_ref_mode middle \
         -spatial-aq 1 -aq-strength 8 -temporal-aq 1 \
         -color_primaries "$c_prim" -color_trc "$c_trc" -colorspace "$c_spc" \
         -fps_mode passthrough \
@@ -578,13 +643,14 @@ run_nvenc_cpu_decode_gpu_scale() {
     ffmpeg -nostdin -hide_banner -loglevel warning -stats -stats_period 0.5 -y \
         -init_hw_device cuda=gpu:0 -filter_hw_device gpu \
         -ignore_unknown -fflags +genpts -reinit_filter 0 -noautorotate \
+        -threads "$T3B_THREAD_CNT" -filter_threads "$T3B_THREAD_CNT" \
         -i "$in_file" \
         -map_metadata 0 \
         -map 0:v:0 -map 0:a? -map 0:s? \
-        -vf "crop=trunc(iw/2)*2:trunc(ih/2)*2:0:0,hwupload_cuda,scale_cuda=format=p010le:passthrough=0" \
-        -c:v hevc_nvenc -profile:v main10 -preset "$preset" -tune hq "${split_enc_args[@]}" \
+        -vf "crop=trunc(iw/2)*2:trunc(ih/2)*2:0:0,hwupload_cuda,scale_cuda=format=p010le,setparams=color_primaries=${c_prim}:color_trc=${c_trc}:colorspace=${c_spc}" \
+        -c:v hevc_nvenc -profile:v main10 -preset "$preset" "${nvenc_tune_args[@]}" "${split_enc_args[@]}" \
         -rc vbr -cq "$cq" -b:v 0 -maxrate "${maxrate}k" -bufsize "${bufsize}k" \
-        -multipass qres -rc-lookahead 20 -bf 4 -b_ref_mode middle \
+        -multipass fullres -rc-lookahead 32 "${lookahead_lvl_args[@]}" -bf "$nvenc_bf" -b_ref_mode middle \
         -spatial-aq 1 -aq-strength 8 -temporal-aq 1 \
         -color_primaries "$c_prim" -color_trc "$c_trc" -colorspace "$c_spc" \
         -fps_mode vfr \
@@ -613,13 +679,14 @@ run_nvenc_cpu_decode_fast() {
 
     ffmpeg -nostdin -hide_banner -loglevel warning -stats -stats_period 0.5 -y \
         -ignore_unknown -fflags +genpts -noautorotate \
+        -threads "$T3B_THREAD_CNT" -filter_threads "$T3B_THREAD_CNT" \
         -i "$in_file" \
         -map_metadata 0 \
         -map 0:v:0 -map 0:a? -map 0:s? \
-        -vf "crop=trunc(iw/2)*2:trunc(ih/2)*2:0:0,format=p010le" \
-        -c:v hevc_nvenc -profile:v main10 -preset "$preset" -tune hq "${split_enc_args[@]}" \
+        -vf "crop=trunc(iw/2)*2:trunc(ih/2)*2:0:0,format=p010le,setparams=color_primaries=${c_prim}:color_trc=${c_trc}:colorspace=${c_spc}" \
+        -c:v hevc_nvenc -profile:v main10 -preset "$preset" "${nvenc_tune_args[@]}" "${split_enc_args[@]}" \
         -rc vbr -cq "$cq" -b:v 0 -maxrate "${maxrate}k" -bufsize "${bufsize}k" \
-        -multipass qres -rc-lookahead 20 -bf 4 -b_ref_mode middle \
+        -multipass fullres -rc-lookahead 32 "${lookahead_lvl_args[@]}" -bf "$nvenc_bf" -b_ref_mode middle \
         -spatial-aq 1 -aq-strength 8 -temporal-aq 1 \
         -color_primaries "$c_prim" -color_trc "$c_trc" -colorspace "$c_spc" \
         -fps_mode vfr \
@@ -627,7 +694,6 @@ run_nvenc_cpu_decode_fast() {
         -c:a copy \
         -c:s mov_text \
         -movflags +faststart+use_metadata_tags \
-        -threads $T3B_THREAD_CNT \
         "$out_file" 2> >(handle_ffmpeg_stream "$slot" "$short_name" "$total_dur" "$rel_path")
 }
 
@@ -774,22 +840,28 @@ start_encode() {
     # Archival quality preset & concurrency weight (MAX_WEIGHT=6):
     # - 4K+ (max_dim >= 3840): job_weight=2 (max 3x 4K, or 2x 4K + 2x FHD)
     # - FHD (max_dim < 3840):  job_weight=1 (max 4x FHD)
+    # - bufsize = 3x maxrate gives VBV headroom for high-microtexture bursts while keeping long-term ceiling capped
     local preset cq maxrate bufsize job_weight
-    preset="p5"
+    preset="p7"
     if [ "$max_dim" -ge 3840 ]; then
         cq=22
-        maxrate=$(( br_kbps * 65 / 100 ))
+        maxrate=$(( br_kbps * 75 / 100 ))
         job_weight=2
     elif [ "$br_kbps" -gt 5500 ]; then
         cq=21
-        maxrate=$(( br_kbps * 60 / 100 ))
+        maxrate=$(( br_kbps * 70 / 100 ))
         job_weight=1
     else
         cq=22
-        maxrate=$(( br_kbps * 70 / 100 ))
+        maxrate=$(( br_kbps * 80 / 100 ))
         job_weight=1
     fi
-    bufsize=$(( maxrate * 2 ))
+    if [ "$maxrate" -lt 800 ] && [ "$br_kbps" -gt 800 ]; then
+        maxrate=800
+    elif [ "$maxrate" -lt 200 ]; then
+        maxrate=200
+    fi
+    bufsize=$(( maxrate * 3 ))
 
     acquire_slot "$job_weight"
     local my_slot="$FREE_SLOT"
@@ -802,7 +874,7 @@ start_encode() {
     ui_info "============================================================
 [Starting Slot ${slot_num}] : $rel_path
 Source            : ${width}x${height} | ${br_kbps} kbps | $codec ($pix_fmt, ${refs:-0} refs, $c_prim)
-Target            : NVENC HEVC 10-bit ($preset, qres, temporal-aq) | CQ $cq | Maxrate ${maxrate}k
+Target            : NVENC HEVC 10-bit ($preset, ${nvenc_tune_args[*]}, fullres, la32, bf${nvenc_bf}) | CQ $cq | Maxrate ${maxrate}k (Buf ${bufsize}k)
 Destination       : $dest_desc
 ============================================================"
 
@@ -810,8 +882,20 @@ Destination       : $dest_desc
         mkdir -p "$final_out_dir"
         encode_ok=0
 
-        # Tier 1: Full GPU pipeline (NVDEC -> scale_cuda 10-bit -> NVENC main10)
-        if [ "$has_scale_cuda" -eq 1 ]; then
+        # Tier 1a: Full GPU Zero-Copy 10-bit (NVDEC -> NVENC main10 -highbitdepth 1, even dimensions)
+        if [ "$has_highbitdepth" -eq 1 ] && [ $(( width % 2 )) -eq 0 ] && [ $(( height % 2 )) -eq 0 ]; then
+            if run_nvenc_10bit_zerocopy "$my_slot" "$short_label" "$dur_sec" "$rel_path" "$abs_f" "$tmp_out" "$preset" "$cq" "$maxrate" "$bufsize" "$c_prim" "$c_trc" "$c_spc" && [ -s "$tmp_out" ]; then
+                encode_ok=1
+            else
+                rm -f "$tmp_out"
+            fi
+        fi
+
+        # Tier 1b: Full GPU 10-bit via scale_cuda (odd dimensions, older FFmpeg, or if Tier 1a failed)
+        if [ "$encode_ok" -eq 0 ] && [ "$has_scale_cuda" -eq 1 ]; then
+            if [ "$has_highbitdepth" -eq 1 ] && [ $(( width % 2 )) -eq 0 ] && [ $(( height % 2 )) -eq 0 ]; then
+                ui_info "[Slot ${slot_num} | Retry Tier 1b] Running GPU scale_cuda 10-bit on '$rel_path'..."
+            fi
             if run_nvenc_10bit_cuda "$my_slot" "$short_label" "$dur_sec" "$rel_path" "$abs_f" "$tmp_out" "$preset" "$cq" "$maxrate" "$bufsize" "$c_prim" "$c_trc" "$c_spc" && [ -s "$tmp_out" ]; then
                 encode_ok=1
             else
@@ -819,9 +903,9 @@ Destination       : $dest_desc
             fi
         fi
 
-        # Tier 2: Filterless GPU Zero-Copy 8-bit
+        # Tier 2: Filterless GPU Zero-Copy 8-bit (strictly GPU-only via format=cuda)
         if [ "$encode_ok" -eq 0 ]; then
-            ui_info "[Slot ${slot_num} | Retry Tier 2] Running filterless Zero-Copy CUDA on '$rel_path'..."
+            ui_info "[Slot ${slot_num} | Retry Tier 2] Running GPU Zero-Copy 8-bit CUDA on '$rel_path'..."
             if run_nvenc_8bit_zerocopy "$my_slot" "$short_label" "$dur_sec" "$rel_path" "$abs_f" "$tmp_out" "$preset" "$cq" "$maxrate" "$bufsize" "$c_prim" "$c_trc" "$c_spc" && [ -s "$tmp_out" ]; then
                 encode_ok=1
             else

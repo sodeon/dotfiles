@@ -1,6 +1,7 @@
 configuration {
     modi: "combi,calc";
     combi-modi: "drun,ssh,run";
+    on-menu-error: "rofi-on-error {error}";
 	font: "Ubuntu 14";
 	terminal: "footclient";
 	// font: "Ubuntu 14"; // 24" 1080p

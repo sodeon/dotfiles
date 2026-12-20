@@ -1,26 +1,141 @@
 #!/bin/bash -u
 # Hyprland-optimized suspend guard invoked by hypridle (replaces Nix + xidlehook).
-# Skips suspend when an incoming SSH session or active PipeWire audio playback exists;
+# Skips suspend when an incoming SSH session or unmuted active PipeWire audio exists;
 # systemd-inhibit locks (qBittorrent, inhibit-suspend, etc.) are enforced by systemd.
+#
+# Modes:
+#   (default)   Single-shot check and suspend
+#   --check     Print readiness status and exit 0 (ready) or 1 (blocked)
+#   --watch     Detach and retry every 5 minutes until suspended or cancelled
+#   --cancel    Stop any running --watch loop (wired to hypridle on-resume)
 
-check_only=false
-[[ "${1-}" == "--check" ]] && check_only=true
+PID_FILE="${XDG_RUNTIME_DIR:-/tmp}/auto-suspend-watch.pid"
+RETRY_INTERVAL="${AUTO_SUSPEND_RETRY_INTERVAL:-300}"
 
-# Skip if an active incoming SSH connection exists
-if ss -Htn state established '( sport = :22 )' 2>/dev/null | grep -q .; then
-    $check_only && echo "blocked: active incoming SSH session"
-    exit $($check_only && echo 1 || echo 0)
-fi
+log() {
+    logger -t auto-suspend "$1" 2>/dev/null || true
+}
 
-# Skip if any PipeWire/PulseAudio stream is actively playing (uncorked)
-if command -v pactl >/dev/null 2>&1 && pactl list sink-inputs 2>/dev/null | grep -q 'Corked: no'; then
-    $check_only && echo "blocked: active audio playback"
-    exit $($check_only && echo 1 || echo 0)
-fi
+# Print app name if an unmuted, uncorked PipeWire/PulseAudio playback stream exists.
+active_audio_app() {
+    command -v pactl >/dev/null 2>&1 || return 1
+    pactl list sink-inputs 2>/dev/null | awk '
+        function check() {
+            if (in_block && uncorked && unmuted) {
+                print (app != "" ? app : "unknown")
+                found = 1
+                exit 0
+            }
+        }
+        /^Sink Input #/ { check(); in_block = 1; uncorked = 0; unmuted = 0; app = "" }
+        /^[[:space:]]*Corked:[[:space:]]*no$/ { uncorked = 1 }
+        /^[[:space:]]*Mute:[[:space:]]*no$/   { unmuted = 1 }
+        /application\.name[[:space:]]*=/ {
+            val = $0
+            sub(/^.*=[[:space:]]*"/, "", val)
+            sub(/"[[:space:]]*$/, "", val)
+            app = val
+        }
+        END { if (!found) check(); exit (found ? 0 : 1) }
+    '
+}
 
-if $check_only; then
-    echo "ok: ready to suspend"
-    exit 0
-fi
+check_blockers() {
+    if ss -Htn state established '( sport = :22 )' 2>/dev/null | grep -q .; then
+        echo "blocked: active incoming SSH session"
+        return 1
+    fi
 
-systemctl suspend >/dev/null 2>&1 || true
+    local app
+    if app=$(active_audio_app); then
+        echo "blocked: active audio playback ($app)"
+        return 1
+    fi
+
+    return 0
+}
+
+try_suspend() {
+    local reason err
+    if ! reason=$(check_blockers); then
+        log "$reason"
+        return 1
+    fi
+
+    log "attempting systemctl suspend"
+    if err=$(systemctl suspend 2>&1); then
+        log "resumed from suspend"
+        return 0
+    fi
+
+    log "blocked: systemctl suspend failed (${err:-inhibited})"
+    return 1
+}
+
+cancel_watch() {
+    if [[ -f "$PID_FILE" ]]; then
+        local pid
+        pid=$(cat "$PID_FILE" 2>/dev/null || true)
+        if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
+            kill "$pid" 2>/dev/null || true
+            log "cancelled watch (pid=$pid) on resume"
+        fi
+        rm -f "$PID_FILE"
+    fi
+}
+
+run_watch_loop() {
+    local sleep_pid=""
+    cleanup() {
+        [[ -n "$sleep_pid" ]] && kill "$sleep_pid" 2>/dev/null || true
+        [[ "$(cat "$PID_FILE" 2>/dev/null)" == "$$" ]] && rm -f "$PID_FILE"
+        exit 0
+    }
+    trap cleanup TERM INT EXIT
+
+    echo "$$" > "$PID_FILE"
+    log "watch started (pid=$$, retry=${RETRY_INTERVAL}s)"
+
+    while true; do
+        if try_suspend; then
+            exit 0
+        fi
+        sleep "$RETRY_INTERVAL" &
+        sleep_pid=$!
+        wait "$sleep_pid" || exit 0
+        sleep_pid=""
+    done
+}
+
+case "${1-}" in
+    --check)
+        if reason=$(check_blockers); then
+            echo "ok: ready to suspend"
+            exit 0
+        else
+            echo "$reason"
+            exit 1
+        fi
+        ;;
+    --cancel)
+        cancel_watch
+        exit 0
+        ;;
+    --watch)
+        cancel_watch
+        nohup "$0" --_watch-loop </dev/null >/dev/null 2>&1 &
+        echo "$!" > "$PID_FILE"
+        exit 0
+        ;;
+    --_watch-loop)
+        run_watch_loop
+        ;;
+    "")
+        try_suspend || true
+        exit 0
+        ;;
+    *)
+        echo "Usage: auto-suspend [--check|--watch|--cancel]" >&2
+        exit 2
+        ;;
+esac

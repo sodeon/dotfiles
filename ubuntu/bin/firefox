@@ -1,2 +1,2 @@
 #!/bin/bash -ue
-$HOME/Programs/firefox/firefox
+exec "$HOME/Programs/firefox/firefox" "$@"

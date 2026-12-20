@@ -42,6 +42,7 @@ fi
 # VSCode extensions
 command -v code >/dev/null && code --list-extensions > vscode-extensions.list || true
 
-# Discard trivial changes
+# Discard trivial changes & private scripts (tracked in private-dotfiles)
 rm -f .local/share/applications/wine-extension-*
 rm -f .local/share/applications/mimeinfo.cache
+rm -f bin/jav_rename.sh bin/*/jav_rename.sh

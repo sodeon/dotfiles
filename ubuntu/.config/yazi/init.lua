@@ -89,7 +89,7 @@ end
 -- 2. Clean file size without white/gray pill padding
 function Status:length()
 	local h = self._current.hovered
-	local len = h and h.cha.len or 0
+	local len = h and (h:size() or h.cha.len) or 0
 	return ui.Span(ya.readable_size(len) .. " "):style(self:style().alt)
 end
 

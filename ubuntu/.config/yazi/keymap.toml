@@ -66,6 +66,7 @@ prepend_keymap = [
 	# Shell spawning (preserves Yazi native `s`/`S` fd/rg search)
 	{ on = "!", run = 'shell "$SHELL" --block', desc = "Open shell here (same window)" },
 	{ on = "@", run = '''shell --orphan 'footclient -D "$PWD"' ''', desc = "Open new foot window in CWD" },
+	{ on = "U", run = 'shell --block "ncdu"', desc = "Analyze disk usage via ncdu" },
 
 	# Rename / Bulk Rename / Chmod / Selection (Ranger habits + Yazi native)
 	{ on = "<F2>",       run = "rename --cursor=before_ext", desc = "Rename before extension" },
@@ -97,6 +98,7 @@ prepend_keymap = [
 	{ on = [ "z", "m" ], run = "plugin mediainfo -- toggle-metadata",         desc = "Toggle media metadata text" },
 	{ on = [ "z", "f" ], run = "filter --smart",                              desc = "Filter files in CWD" },
 	{ on = [ "z", "t" ], run = "search --via=fd --args='--max-depth 2'",      desc = "Flat search (depth 2 via fd)" },
+	{ on = [ "z", "u" ], run = "plugin folder-size",                          desc = "Calculate folder/selection size (du)" },
 
 	# Sorting (aligned with Ranger: lowercase m/b/s = newest/largest first, ,r = reverse, ,z = random)
 	{ on = [ ",", "m" ], run = [ "sort mtime --reverse=yes", "linemode mtime" ], desc = "Sort by mtime (newest first)" },

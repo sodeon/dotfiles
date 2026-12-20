@@ -1,0 +1,10 @@
+#!/bin/bash
+# Invoked by rofi's `on-menu-error` hook to prevent rofi 2.0 Wayland error dialogs
+# from holding exclusive layer-shell keyboard grab. Releases rofi immediately and
+# forwards the error message to Dunst.
+
+pkill -x rofi 2>/dev/null || true
+
+msg="$*"
+[ -z "$msg" ] && msg="Failed to execute command"
+notify-send -u critical -t 6000 "Rofi Error" "$msg"

@@ -37,7 +37,7 @@ backup_list=(
     .config/rofi
     .config/ranger
     .config/yazi/{init.lua,keymap.toml,theme.toml,yazi.toml,package.toml}
-    .config/yazi/plugins/{raw-preview.yazi,video-spot.yazi,ranger-toggles.yazi}
+    .config/yazi/plugins/{raw-preview.yazi,video-spot.yazi,ranger-toggles.yazi,folder-size.yazi}
     .config/zathura
     .config/mpv/{scripts,shaders,luts}
     .config/mcomix
