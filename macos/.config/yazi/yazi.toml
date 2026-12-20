@@ -82,8 +82,8 @@ audio = [
 	{ run = "mpv %s", desc = "mpv (terminal)", for = "macos", block = true },
 ]
 pdf = [
-	{ run = "open -a sioyek %s",  desc = "Sioyek",  for = "macos", orphan = true },
-	{ run = "open -a Preview %s", desc = "Preview", for = "macos", orphan = true },
+	{ run = "/Applications/sioyek.app/Contents/MacOS/sioyek %s", desc = "Sioyek",  for = "macos", orphan = true },
+	{ run = "open -a Preview %s",                                desc = "Preview", for = "macos", orphan = true },
 ]
 open = [
 	{ run = "open %s", desc = "Default App", for = "macos", orphan = true },

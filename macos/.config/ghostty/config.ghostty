@@ -56,6 +56,7 @@ cursor-style-blink = false
 resize-overlay = never
 macos-option-as-alt = left
 macos-titlebar-style = hidden
+macos-window-shadow = false
 window-decoration = none
 window-padding-balance = true
 

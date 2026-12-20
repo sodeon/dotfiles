@@ -1,3 +1,62 @@
+diff --git a/pdf_viewer/OpenWithApplication.cpp b/pdf_viewer/OpenWithApplication.cpp
+index 1381ce7..e5c4f72 100644
+--- a/pdf_viewer/OpenWithApplication.cpp
++++ b/pdf_viewer/OpenWithApplication.cpp
+@@ -3,7 +3,16 @@
+ bool OpenWithApplication::event(QEvent* event) {
+     if (event->type() == QEvent::FileOpen) {
+         QFileOpenEvent* openEvent = static_cast<QFileOpenEvent*>(event);
+-        emit file_ready(openEvent->file());
++        const QString file = openEvent->file();
++        if (!file.isEmpty()) {
++            if (ready_for_file_open_) {
++                emit file_ready(file);
++            }
++            else {
++                pending_files_.append(file);
++            }
++        }
++        return true;
+     }
+ 
+     return QApplication::event(event);
+diff --git a/pdf_viewer/OpenWithApplication.h b/pdf_viewer/OpenWithApplication.h
+index 48f7fd2..479186f 100644
+--- a/pdf_viewer/OpenWithApplication.h
++++ b/pdf_viewer/OpenWithApplication.h
+@@ -3,6 +3,7 @@
+ 
+ #include <QApplication>
+ #include <QFileOpenEvent>
++#include <QStringList>
+ 
+ class OpenWithApplication : public QApplication
+ {
+@@ -12,11 +13,23 @@ public:
+         : QApplication(argc, argv)
+     {
+     }
++
++    void set_ready_for_file_open(bool ready) { ready_for_file_open_ = ready; }
++    QStringList take_pending_files() {
++        QStringList out = pending_files_;
++        pending_files_.clear();
++        return out;
++    }
++
+ signals:
+     void file_ready(const QString& file_name);
+ 
+ protected:
+     bool event(QEvent* event) override;
++
++private:
++    bool ready_for_file_open_ = false;
++    QStringList pending_files_;
+ };
+ 
+ #endif // OPEN_WITH_APP_H
+\ No newline at end of file
 diff --git a/pdf_viewer/macos_specific.mm b/pdf_viewer/macos_specific.mm
 index 4207413..a839975 100644
 --- a/pdf_viewer/macos_specific.mm
@@ -42,10 +101,122 @@ index 4207413..a839975 100644
 -    [nativeWindow setStyleMask:[nativeWindow styleMask] | NSWindowStyleMaskFullSizeContentView];
      [nativeWindow setTitlebarAppearsTransparent:YES];
 +    [nativeWindow setToolbar:nil];
-+    [nativeWindow setHasShadow:YES];
++    [nativeWindow setHasShadow:NO];
  }
+diff --git a/pdf_viewer/main.cpp b/pdf_viewer/main.cpp
+index 307dcd2..531a87e 100644
+--- a/pdf_viewer/main.cpp
++++ b/pdf_viewer/main.cpp
+@@ -454,10 +454,20 @@ MainWidget* handle_args(const QStringList& arguments, QLocalSocket* origin=nullp
+         return nullptr;
+     }
+ 
++    const QStringList pos_args = parser->positionalArguments();
++    if (pos_args.size() > 1) {
++        MainWidget* last_target = nullptr;
++        for (const QString& file_arg : pos_args) {
++            last_target = handle_args(QStringList() << arguments.at(0) << file_arg, origin);
++        }
++        delete parser;
++        return last_target;
++    }
++
+     std::wstring pdf_file_name = L"";
+ 
+-    if (parser->positionalArguments().size() > 0) {
+-        pdf_file_name = parser->positionalArguments().at(0).toStdWString();
++    if (pos_args.size() > 0) {
++        pdf_file_name = pos_args.at(0).toStdWString();
+     }
+     else {
+         if (windows[0]->doc() == nullptr) {
+@@ -574,7 +584,6 @@ MainWidget* handle_args(const QStringList& arguments, QLocalSocket* origin=nullp
+         target_window = new MainWidget(windows[0]);
+         target_window->execute_macro_if_enabled(STARTUP_COMMANDS);
+         target_window->apply_window_params_for_one_window_mode(true);
+-        target_window->show();
+         windows.push_back(target_window);
+     }
+     if (target_window == nullptr) {
+@@ -651,6 +660,10 @@ MainWidget* handle_args(const QStringList& arguments, QLocalSocket* origin=nullp
+     }
+ 
+ 
++    if (target_window && !target_window->isVisible()) {
++        target_window->show();
++    }
++
+     invalidate_render();
+ 
+     delete parser;
+@@ -817,6 +830,10 @@ int main(int argc, char* args[]) {
+     app.setDesktopFileName(QString::fromStdWString(APPLICATION_NAME));
+ 
+     QStringList positional_args = parser->positionalArguments();
++    const bool has_cli_launch_intent = !positional_args.isEmpty()
++        || parser->isSet("execute-command")
++        || parser->isSet("forward-search-file")
++        || parser->isSet("new-window");
+     delete parser;
+ 
+     DatabaseManager db_manager;
+@@ -935,16 +952,45 @@ int main(int argc, char* args[]) {
+         main_widget->apply_window_params_for_one_window_mode();
+     }
+ 
+-    main_widget->show();
+-
+-    // load input file from `QFileOpenEvent` for macOS drag and drop & "open with"
+-    QObject::connect(&app, &OpenWithApplication::file_ready, [&main_widget](const QString& file_name) {
+-        handle_args(QStringList() << QCoreApplication::applicationFilePath() << file_name);
+-        });
+-
+-    QCoreApplication::processEvents();
++    // Connect QFileOpenEvent before showing any window so macOS LaunchServices launches
++    // never show an empty frame or restore last_document_path before the target PDF opens.
++    QObject::connect(&app, &OpenWithApplication::file_ready, [](const QString& file_name) {
++        if (MainWidget* target = handle_args(QStringList() << QCoreApplication::applicationFilePath() << file_name)) {
++            focus_on_widget(target);
++        }
++    });
++    app.set_ready_for_file_open(true);
++    for (const QString& pending_file : app.take_pending_files()) {
++        handle_args(QStringList() << QCoreApplication::applicationFilePath() << pending_file);
++    }
+ 
+-    handle_args(app.arguments());
++    if (has_cli_launch_intent) {
++        handle_args(app.arguments());
++        if (!main_widget->isVisible()) {
++            main_widget->show();
++        }
++    }
++    else {
++#ifdef Q_OS_MACOS
++        QCoreApplication::processEvents();
++        if (!main_widget->isVisible()) {
++            QTimer::singleShot(100, &app, [&app, main_widget]() {
++                if (!windows.empty() && windows[0]->doc() == nullptr) {
++                    handle_args(app.arguments());
++                }
++                if (!main_widget->isVisible()) {
++                    main_widget->show();
++                }
++            });
++        }
++#else
++        QCoreApplication::processEvents();
++        handle_args(app.arguments());
++        if (!main_widget->isVisible()) {
++            main_widget->show();
++        }
++#endif
++    }
+     main_widget->execute_macro_if_enabled(STARTUP_COMMANDS);
+ 
+     //main_widget->run_multiple_commands(STARTUP_COMMANDS);
 diff --git a/pdf_viewer/main_widget.cpp b/pdf_viewer/main_widget.cpp
-index ca53fe7..490438b 100644
+index ca53fe7..0937bb4 100644
 --- a/pdf_viewer/main_widget.cpp
 +++ b/pdf_viewer/main_widget.cpp
 @@ -480,6 +480,20 @@ public:
@@ -150,6 +321,27 @@ index ca53fe7..490438b 100644
      update_command_hints_position();
      is_ui_invalidated = false;
  }
+@@ -2083,6 +2115,11 @@ void MainWidget::open_document(const std::wstring& path, std::optional<float> of
+         main_document_view->persist(true);
+     }
+ 
++    if (main_window_width == 0 && size().width() > 0) {
++        main_window_width = size().width();
++        main_window_height = size().height();
++    }
++
+     if (main_document_view->get_view_width() > main_window_width) {
+         main_window_width = main_document_view->get_view_width();
+     }
+@@ -4439,7 +4476,7 @@ void MainWidget::apply_window_params_for_one_window_mode(bool force_resize) {
+ 
+     bool should_maximize = main_window_width == main_window_size[0];
+ 
+-    if (should_maximize) {
++    if (should_maximize && main_window->isVisible()) {
+         main_window->move(main_window_move[0], main_window_move[1]);
+         main_window->hide();
+         if (force_resize) {
 diff --git a/pdf_viewer/main_widget.h b/pdf_viewer/main_widget.h
 index f42d6fd..35b7abf 100644
 --- a/pdf_viewer/main_widget.h
