@@ -197,6 +197,20 @@ if [ "$IN_CHROOT" -eq 0 ]; then
     sudo sysctl --system >/dev/null || true
 fi
 
+# Allow FUSE / sshfs mounts under /net (used by ~/bin/wake-mount)
+if [ -f /etc/apparmor.d/fusermount3 ]; then
+    sudo install -d -m 0755 /etc/apparmor.d/local
+    sudo tee /etc/apparmor.d/local/fusermount3 >/dev/null <<'EOF'
+# Allow sshfs / FUSE mounts under /net (used by ~/bin/wake-mount)
+mount fstype=@{fuse_types} options=(nosuid,nodev) options in (ro,rw,noatime,dirsync,nodiratime,noexec,sync) -> /net/**/,
+umount /net/**/,
+EOF
+    sudo chmod 0644 /etc/apparmor.d/local/fusermount3
+    if [ "$IN_CHROOT" -eq 0 ] && command -v apparmor_parser >/dev/null 2>&1; then
+        sudo apparmor_parser -r /etc/apparmor.d/fusermount3 || true
+    fi
+fi
+
 # Keyboard/mouse keyd setup
 ./apps/keyboard-config/install.sh
 sudo systemctl enable keyd.service

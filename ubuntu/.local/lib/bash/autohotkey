@@ -207,7 +207,7 @@ deleteLine() {
 }
 
 closeTabOrWindow() {
-    if isWinActive "$BROWSER_WIN_CLASS"; then
+    if isWinActive "$BROWSER_WIN_CLASS" || isWinActive '^(antigravity-app|antigravity|Antigravity|code|Code)$'; then
         sendKey "CTRL" "W"
     elif isWinActive '^(yazi|ranger)$' || isWinActive '^(yazi|ranger)' ahk_title; then
         sendKey "" "Q"
