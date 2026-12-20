@@ -56,7 +56,7 @@ if [[ "$SKIP_BREW" == "0" ]]; then
         exit 1
     fi
 
-    FORMULAE=(tmux yazi mpv ffmpeg jq fd ripgrep fzf zoxide switchaudio-osx)
+    FORMULAE=(tmux yazi mpv ffmpeg yt-dlp jq fd ripgrep fzf zoxide switchaudio-osx)
     for pkg in "${FORMULAE[@]}"; do
         if ! brew list --formula "$pkg" >/dev/null 2>&1; then
             brew install "$pkg"
