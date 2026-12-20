@@ -30,6 +30,8 @@ wm.rule({ bundleId = "com.colliderli.iina", assignToWorkspace = "9", layout = "t
 wm.rule({ bundleId = "org.videolan.vlc", assignToWorkspace = "9", layout = "tile", initialContainerPrimarySpan = 1.0 })
 wm.rule({ bundleId = "com.apple.QuickTimePlayerX", assignToWorkspace = "9", layout = "tile", initialContainerPrimarySpan = 1.0 })
 wm.rule({ bundleId = "com.apple.Preview", assignToWorkspace = "9", layout = "tile", initialContainerPrimarySpan = 1.0 })
+wm.rule({ bundleId = "info.sioyek.sioyek", assignToWorkspace = "9", layout = "tile", initialContainerPrimarySpan = 1.0 })
+wm.rule({ bundleId = "com.interversehq.qView", assignToWorkspace = "9", layout = "tile", initialContainerPrimarySpan = 1.0 })
 wm.rule({ bundleId = "com.apple.Photos", assignToWorkspace = "9", layout = "tile", initialContainerPrimarySpan = 1.0 })
 wm.rule({ bundleId = "com.adobe.LightroomClassicCC7", assignToWorkspace = "9", layout = "tile", initialContainerPrimarySpan = 1.0 })
 wm.rule({ bundleId = "com.adobe.Photoshop", assignToWorkspace = "9", layout = "tile", initialContainerPrimarySpan = 1.0 })
@@ -55,6 +57,7 @@ local pendingCloseOldTermId: string? = nil
 local pendingCloseOldTermPid: number? = nil
 local lastBarWindowId: string? = nil
 local desiredBarBlank: boolean = false
+local sioyekImmersiveIds: { [string]: boolean } = {}
 local nativeMenuBarOpen: boolean = false
 local lastHelperCheckAt: number = -999
 local localBin: string? = nil
@@ -231,12 +234,36 @@ local function isVivaldiImmersive(w: ConfigWindowRow?, marks: { ConfigMarkRow }?
     return hasMark(marks, "vivaldi-fs")
 end
 
+local function hasMarkForWindow(marks: { ConfigMarkRow }?, name: string, winId: string?): boolean
+    if not marks or not winId then
+        return false
+    end
+    for _, m in marks do
+        if m.name == name and m.id == winId then
+            return true
+        end
+    end
+    return false
+end
+
+local function isSioyekImmersive(w: ConfigWindowRow?): boolean
+    return w ~= nil and w.bundleId == "info.sioyek.sioyek" and sioyekImmersiveIds[w.id] == true
+end
+
+local function isQViewChromeVisible(w: ConfigWindowRow?, marks: { ConfigMarkRow }?): boolean
+    if not w or w.bundleId ~= "com.interversehq.qView" then
+        return false
+    end
+    return hasMarkForWindow(marks, "qview-chrome", w.id)
+end
+
 local MEDIA_VIEWER_BUNDLES: { [string]: boolean } = {
     ["io.mpv"] = true,
     ["com.colliderli.iina"] = true,
     ["org.videolan.vlc"] = true,
     ["com.apple.QuickTimePlayerX"] = true,
     ["com.apple.Preview"] = true,
+    ["com.interversehq.qView"] = true,
     ["com.apple.Photos"] = true,
     ["com.xnview.XnViewMP"] = true,
 }
@@ -264,6 +291,13 @@ local function isMediaViewerWindow(w: ConfigWindowRow?): boolean
         return true
     end
     return isMpvWindow(w)
+end
+
+-- Sioyek opens on WS 9 (Viewer) like media viewers, but keeps OmniWM's Top Bar visible
+-- so its status bar info (page/chapter/search) renders in the Top Bar while its own
+-- titlebar and bottom status bar stay hidden (0px chrome).
+local function isWs9FollowWindow(w: ConfigWindowRow?): boolean
+    return isMediaViewerWindow(w) or (w ~= nil and w.bundleId == "info.sioyek.sioyek")
 end
 
 local function findWindowById(windows: { ConfigWindowRow }?, id: string?): ConfigWindowRow?
@@ -313,14 +347,16 @@ local function setTopBarBlank(shell: ConfigShellReport?, wb: ConfigWorkspaceBar?
     end
     local curProfile = shell and shell.profile or nil
     local targetProfile = if wantBlank then "blank" else "default"
+    if not forceLaunch and curProfile == targetProfile then
+        desiredBarBlank = wantBlank
+        return
+    end
     local changed = (desiredBarBlank ~= wantBlank)
-    if not forceLaunch and not changed and (curProfile == nil or curProfile == targetProfile) then
+    if not forceLaunch and not changed and curProfile == nil then
         return
     end
     desiredBarBlank = wantBlank
-    if forceLaunch or changed or curProfile ~= targetProfile then
-        wm.launch({ "/opt/homebrew/bin/omniwmctl", "shell", "profile", targetProfile })
-    end
+    wm.launch({ "/opt/homebrew/bin/omniwmctl", "shell", "profile", targetProfile })
 end
 
 local function syncTopBarForWindow(
@@ -333,7 +369,7 @@ local function syncTopBarForWindow(
     local winId = w and w.id or nil
     local shouldBlank = false
     if w then
-        if isMediaViewerWindow(w) or isVivaldiImmersive(w, marks) then
+        if (isMediaViewerWindow(w) and not isQViewChromeVisible(w, marks)) or isVivaldiImmersive(w, marks) or isSioyekImmersive(w) then
             shouldBlank = true
         elseif w.fullscreen == "native" or w.layoutReason == "native-fullscreen" then
             shouldBlank = true
@@ -503,7 +539,15 @@ wm.on("workspace.active", function(e: ConfigWorkspaceEvent)
     if focused and e.name and focused.workspace == e.name then
         syncTopBarForWindow(focused, e.shell, e.workspaceBar, false, e.marks)
     elseif e.name and countWindowsOnWorkspace(e.name, e.workspaces, e.windows) == 0 then
-        syncTopBarForWindow(nil, e.shell, e.workspaceBar, true, e.marks)
+        if e.name == "9" then
+            lastBarWindowId = nil
+            desiredBarBlank = true
+            if not (e.shell and e.shell.profile == "blank") then
+                setTopBarBlank(e.shell, e.workspaceBar, true)
+            end
+        else
+            syncTopBarForWindow(nil, e.shell, e.workspaceBar, true, e.marks)
+        end
     end
 end, { reads = WS_READS })
 
@@ -551,7 +595,7 @@ wm.on("window.fullscreen", function(e: ConfigWindowFullscreen)
     if e.fullscreen then
         setTopBarBlank(e.shell, e.workspaceBar, true, false)
     else
-        local keepBlank = isMediaViewerWindow(w) or isVivaldiImmersive(w, e.marks)
+        local keepBlank = (isMediaViewerWindow(w) and not isQViewChromeVisible(w, e.marks)) or isVivaldiImmersive(w, e.marks) or isSioyekImmersive(w)
         setTopBarBlank(e.shell, e.workspaceBar, keepBlank, true)
     end
 end, { reads = WS_READS })
@@ -616,7 +660,7 @@ wm.on("window.open", function(e: ConfigWindowEdge)
         end
         return
     end
-    if not isMediaViewerWindow(w) then
+    if not isWs9FollowWindow(w) then
         return
     end
     local cur = findFocusedWorkspace(e.workspaces)
@@ -629,7 +673,7 @@ wm.on("window.open", function(e: ConfigWindowEdge)
     dispatchAction(cmd.switchWorkspace("9"))
     dispatchWindowFocus(e.id)
     lastBarWindowId = e.id
-    setTopBarBlank(e.shell, e.workspaceBar, true)
+    setTopBarBlank(e.shell, e.workspaceBar, isMediaViewerWindow(w) and not isQViewChromeVisible(w, e.marks))
 end, { reads = WS_READS })
 
 local function autoLaunchForWorkspace(wsNum: string, cooldownSeconds: number?): boolean
@@ -663,6 +707,9 @@ end
 -- Auto-relaunch Ghostty when closing the last window on WS 2 (Term), matching Linux hypr-watch-window;
 -- on all other workspaces, jump back to previous non-empty workspace (falling back to WS 2).
 wm.on("window.close", function(e: ConfigWindowEdge)
+    if e.id then
+        sioyekImmersiveIds[e.id] = nil
+    end
     if pendingCloseOldTermId == e.id then
         pendingCloseOldTermId = nil
         pendingCloseOldTermPid = nil
@@ -932,11 +979,30 @@ wm.keymap.set(MOD .. "RightBracket", cmd.resize("horizontal", "grow"), { repeatW
 wm.keymap.set(MOD_SHIFT .. "LeftBracket", cmd.resize("vertical", "shrink"), { repeatWhileHeld = true, label = "Shrink Height" })
 wm.keymap.set(MOD_SHIFT .. "RightBracket", cmd.resize("vertical", "grow"), { repeatWhileHeld = true, label = "Grow Height" })
 
--- Left Cmd + f -> macOS native Fullscreen Space (direct AXFullScreen toggle on frontmost app;
--- works reliably both entering from an OmniWM WS and exiting back from a native Fullscreen Space)
-wm.keymap.set(MOD .. "F", function()
+-- Left Cmd + f -> for Sioyek, stay in OmniWM workspace and toggle pitch-black blank Top Bar
+-- (instant 0ms immersion without macOS Fullscreen Space animation); for all other apps, toggle
+-- macOS native Fullscreen Space via direct AXFullScreen.
+wm.keymap.set(MOD .. "F", function(ctx: ConfigContext)
+    local focused = findFocusedWindow(ctx.windows, ctx.focusTarget)
+    if focused and focused.bundleId == "info.sioyek.sioyek" then
+        local wantBlank = not (sioyekImmersiveIds[focused.id] == true)
+        if wantBlank then
+            sioyekImmersiveIds[focused.id] = true
+            if focused.fullscreen ~= "omniwm" then
+                dispatchAction(cmd.toggleFullscreen())
+            end
+        else
+            sioyekImmersiveIds[focused.id] = nil
+            if focused.fullscreen == "omniwm" then
+                dispatchAction(cmd.toggleFullscreen())
+            end
+        end
+        lastBarWindowId = focused.id
+        setTopBarBlank(ctx.shell, ctx.workspaceBar, wantBlank, true)
+        return
+    end
     launchHelper("vivaldi-fs-host", "--to-native-fs")
-end, { label = "Toggle macOS Native Fullscreen" })
+end, { reads = WS_READS, label = "Toggle Fullscreen (Sioyek: Blank Top Bar / Others: Native FS)" })
 wm.keymap.set(MOD_SHIFT .. "Space", cmd.toggleFocusedWindowFloating(), { label = "Toggle Floating" })
 wm.keymap.set(MOD .. "Space", cmd.toggleFloatingFocus(), { label = "Toggle Floating Focus" })
 wm.keymap.set(MOD .. "Grave", function(ctx: ConfigContext)
@@ -951,6 +1017,10 @@ wm.keymap.set(MOD .. "Grave", function(ctx: ConfigContext)
             end
             return
         end
+        closeGhosttySafely(focused.id, focused.pid, ctx.windows)
+        return
+    end
+    if focused and (focused.bundleId == "info.sioyek.sioyek" or focused.bundleId == "com.interversehq.qView") then
         closeGhosttySafely(focused.id, focused.pid, ctx.windows)
         return
     end
@@ -975,12 +1045,13 @@ wm.keymap.set(MOD .. "Slash", cmd.scratchpad("toggle", 1), { label = "Toggle Scr
 wm.keymap.set(MOD_SHIFT .. "Slash", cmd.scratchpad("assign", 1), { label = "Assign to Scratchpad 1" })
 
 -- Native macOS Menu Bar access:
---   Left Cmd + m         -> fuzzy-search current app's macOS menus (Command Palette menu mode)
+--   Left Cmd + m         -> swap OmniWM Top Bar <-> macOS native Menu Bar (toggles _HIHideMenuBar)
 --   Left Cmd + Shift + m -> popup current app's macOS menu bar at cursor (Menu Anywhere)
---   Left Cmd + b         -> swap OmniWM Top Bar <-> macOS native Menu Bar (toggles _HIHideMenuBar)
-wm.keymap.set(MOD .. "M", cmd.openCommandPalette("menu"), { label = "Search App Menus" })
+--   (Previously Left Cmd + m -> Search App Menus; commented out below in case we bring it back,
+--    and Left Cmd + b is released back to native Cmd+B in apps.)
+-- wm.keymap.set(MOD .. "M", cmd.openCommandPalette("menu"), { label = "Search App Menus" })
 wm.keymap.set(MOD_SHIFT .. "M", cmd.openMenuAnywhere(), { label = "Open Menu Anywhere" })
-wm.keymap.set(MOD .. "B", function(ctx: ConfigContext)
+wm.keymap.set(MOD .. "M", function(ctx: ConfigContext)
     local w = findFocusedWindow(ctx.windows, ctx.focusTarget)
     lastBarWindowId = w and w.id or nil
     local barVisible = isWorkspaceBarVisible(ctx.workspaceBar)

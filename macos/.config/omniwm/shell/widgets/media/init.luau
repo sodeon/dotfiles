@@ -14,10 +14,10 @@ function render(ctx)
     if not button then
         local scale = look.scale(ctx)
         local props = table.clone(behaviour)
-        props[1] = look.barGlyph(ctx, { name = m.symbol, size = 15 * scale, color = "foreground" })
+        props[1] = look.barGlyph(ctx, { name = m.symbol, size = 15 * scale, color = "#A8C5DA" })
         if not ctx.data.bar.style.vertical then
             -- Compact track title (~45% of stock 160*scale) shown only while playing
-            props[2] = look.text{ text = m.title, size = 14 * scale, maxWidth = 72 * scale, color = "foreground" }
+            props[2] = look.text{ text = m.title, size = 14 * scale, weight = "medium", maxWidth = 72 * scale, color = "#A8C5DA" }
         end
         button = look.bar(ctx, props)
     end

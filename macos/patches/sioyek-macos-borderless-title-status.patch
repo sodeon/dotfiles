@@ -1,0 +1,332 @@
+diff --git a/pdf_viewer/macos_specific.mm b/pdf_viewer/macos_specific.mm
+index 4207413..a839975 100644
+--- a/pdf_viewer/macos_specific.mm
++++ b/pdf_viewer/macos_specific.mm
+@@ -76,24 +76,24 @@ -(void)mouseExited:(NSEvent *)event {
+ 
+     NSView* nativeView = reinterpret_cast<NSView*>(winId);
+     NSWindow* nativeWindow = [nativeView window];
+-
+-    if(nativeWindow.titleVisibility == NSWindowTitleHidden){
+-        return;
++    if (nativeWindow == nil) return;
++
++    NSWindowStyleMask mask = [nativeWindow styleMask];
++    if ((mask & NSWindowStyleMaskFullScreen) != 0) return;
++
++    // Match Ghostty `window-decoration = none`: strip Titled & Closable so macOS
++    // renders 0px titlebar chrome, while keeping Resizable & Miniaturizable so
++    // Accessibility still reports AXStandardWindow for OmniWM tiling.
++    NSWindowStyleMask newMask = (mask & ~(NSWindowStyleMaskTitled | NSWindowStyleMaskClosable))
++                              | NSWindowStyleMaskResizable
++                              | NSWindowStyleMaskMiniaturizable;
++    if (mask != newMask) {
++        [nativeWindow setStyleMask:newMask];
+     }
+-
+-    [[nativeWindow standardWindowButton: NSWindowCloseButton] setHidden:YES];
+-    [[nativeWindow standardWindowButton: NSWindowMiniaturizeButton] setHidden:YES];
+-    [[nativeWindow standardWindowButton: NSWindowZoomButton] setHidden:YES];
+-    NSRect contentViewBounds = nativeWindow.contentView.bounds;
+-
+-    DraggableTitleView *titleBarView = [[DraggableTitleView alloc] initWithFrame:NSMakeRect(0, 0, contentViewBounds.size.width, 22)];
+-    titleBarView.autoresizingMask = NSViewWidthSizable;
+-    titleBarView.wantsLayer = YES;
+-    titleBarView.layer.backgroundColor = [[NSColor clearColor] CGColor];
+-
+-    [nativeWindow.contentView addSubview:titleBarView];
+-
++    [nativeWindow setCollectionBehavior:[nativeWindow collectionBehavior] | NSWindowCollectionBehaviorFullScreenPrimary];
++    [nativeWindow setAccessibilitySubrole:NSAccessibilityStandardWindowSubrole];
+     [nativeWindow setTitleVisibility:NSWindowTitleHidden];
+-    [nativeWindow setStyleMask:[nativeWindow styleMask] | NSWindowStyleMaskFullSizeContentView];
+     [nativeWindow setTitlebarAppearsTransparent:YES];
++    [nativeWindow setToolbar:nil];
++    [nativeWindow setHasShadow:YES];
+ }
+diff --git a/pdf_viewer/main_widget.cpp b/pdf_viewer/main_widget.cpp
+index ca53fe7..490438b 100644
+--- a/pdf_viewer/main_widget.cpp
++++ b/pdf_viewer/main_widget.cpp
+@@ -480,6 +480,20 @@ public:
+ };
+ 
+ 
++void MainWidget::showEvent(QShowEvent* event) {
++    QWidget::showEvent(event);
++#ifdef Q_OS_MACOS
++    if (MACOS_HIDE_TITLEBAR) {
++        hideWindowTitleBar(winId());
++        QTimer::singleShot(0, this, [this]() {
++            if (MACOS_HIDE_TITLEBAR) {
++                hideWindowTitleBar(winId());
++            }
++        });
++    }
++#endif
++}
++
+ void MainWidget::resizeEvent(QResizeEvent* resize_event) {
+     QWidget::resizeEvent(resize_event);
+ 
+@@ -508,6 +522,9 @@ void MainWidget::resizeEvent(QResizeEvent* resize_event) {
+         if (should_show_status_label()) {
+             status_label->show();
+         }
++        else {
++            status_label->hide();
++        }
+     }
+ 
+     update_command_hints_position();
+@@ -965,6 +982,9 @@ MainWidget::MainWidget(fz_context* mupdf_context,
+     status_label_layout->addWidget(status_label_right);
+ 
+     status_label->setLayout(status_label_layout);
++    if (!should_show_status_label()) {
++        status_label->hide();
++    }
+ 
+     opengl_widget->stackUnder(status_label);
+ 
+@@ -1365,6 +1385,7 @@ MainWidget::MainWidget(fz_context* mupdf_context,
+     }
+ 
+     if (MACOS_HIDE_TITLEBAR) {
++        setWindowFlag(Qt::FramelessWindowHint, true);
+         hideWindowTitleBar(winId());
+     }
+     menu_bar = create_main_menu_bar();
+@@ -1456,21 +1477,19 @@ std::wstring MainWidget::get_status_string(bool is_right) {
+ 
+     int num_search_results = opengl_widget->get_num_search_results();
+     float progress = -1;
++    if (opengl_widget->get_is_searching(&progress)) {
++        int result_index = opengl_widget->get_num_search_results() > 0 ? opengl_widget->get_current_search_result_index() + 1 : 0;
++        status_string.replace("%{search_results}", " | showing result " + QString::number(result_index) + " / " + QString::number(num_search_results));
++        if (progress > 0) {
++            status_string.replace("%{search_progress}", " (" + QString::number((int)(progress * 100)) + "%" + ")");
++        }
++    }
++
+     if (should_show_status_label()) {
+         // Make sure statusbar is visible if we are searching
+         if (!status_label->isVisible()) {
+             status_label->show();
+         }
+-
+-        // show the 0th result if there are no results and the index + 1 otherwise
+-        if (opengl_widget->get_is_searching(&progress)) {
+-
+-            int result_index = opengl_widget->get_num_search_results() > 0 ? opengl_widget->get_current_search_result_index() + 1 : 0;
+-            status_string.replace("%{search_results}", " | showing result " + QString::number(result_index) + " / " + QString::number(num_search_results));
+-            if (progress > 0) {
+-                status_string.replace("%{search_progress}", " (" + QString::number((int)(progress * 100)) + "%" + ")");
+-            }
+-        }
+     }
+ 
+     else {
+@@ -1881,8 +1900,21 @@ void MainWidget::validate_render() {
+ }
+ 
+ void MainWidget::validate_ui() {
+-    status_label_left->setText(QString::fromStdWString(get_status_string(false)));
++    QString status_text = QString::fromStdWString(get_status_string(false));
++    status_label_left->setText(status_text);
+     status_label_right->setText(QString::fromStdWString(get_status_string(true)));
++#ifdef Q_OS_MACOS
++    if (main_document_view_has_document()) {
++        std::optional<std::wstring> fname = Path(main_document_view->get_document()->get_path()).filename();
++        QString base = fname ? QString::fromStdWString(fname.value()) : QString();
++        QString trimmed = status_text.trimmed();
++        QString next_title = base.isEmpty() ? trimmed : (trimmed.isEmpty() ? base : (base + "  " + trimmed));
++        if (next_title != last_window_title_) {
++            last_window_title_ = next_title;
++            setWindowTitle(next_title);
++        }
++    }
++#endif
+     update_command_hints_position();
+     is_ui_invalidated = false;
+ }
+diff --git a/pdf_viewer/main_widget.h b/pdf_viewer/main_widget.h
+index f42d6fd..35b7abf 100644
+--- a/pdf_viewer/main_widget.h
++++ b/pdf_viewer/main_widget.h
+@@ -342,7 +342,12 @@ public:
+     // If touch mode is enabled, we don't show the status label at all, unless there is another window
+     // (e.g. the main menu or search buttons) is visible. That is because the screen space is already
+     // very limited in touch devices and we don't want to waste it using a statusbar unless it is absolutely required
++#ifdef Q_OS_MACOS
++    bool should_show_status_label_ = false;
++    QString last_window_title_;
++#else
+     bool should_show_status_label_ = true;
++#endif
+     bool should_show_status_label(bool check_network=true);
+ 
+     // the location of current character in sioyek's typing minigame
+@@ -822,6 +827,7 @@ protected:
+ 
+ 
+     void focusInEvent(QFocusEvent* ev);
++    void showEvent(QShowEvent* event) override;
+     void resizeEvent(QResizeEvent* resize_event) override;
+     void changeEvent(QEvent* event) override;
+     void mouseMoveEvent(QMouseEvent* mouse_event) override;
+diff --git a/pdf_viewer/pdf_renderer.cpp b/pdf_viewer/pdf_renderer.cpp
+index cdca4fa..e33aadc 100644
+--- a/pdf_viewer/pdf_renderer.cpp
++++ b/pdf_viewer/pdf_renderer.cpp
+@@ -57,6 +57,7 @@ void PdfRenderer::start_threads() {
+ 
+ void PdfRenderer::join_threads()
+ {
++    pending_requests_cv.notify_all();
+     for (auto& worker : worker_threads) {
+         worker.join();
+     }
+@@ -97,6 +98,9 @@ void PdfRenderer::add_request(std::wstring document_path, int page, bool should_
+             pending_render_requests.erase(pending_render_requests.begin());
+         }
+         pending_requests_mutex.unlock();
++        if (should_add) {
++            pending_requests_cv.notify_one();
++        }
+     }
+     else {
+         std::wcout << "Error: could not find documnet" << std::endl;
+@@ -509,10 +513,10 @@ void PdfRenderer::run(int thread_index) {
+     thread_contexts[thread_index] = mupdf_context;
+ 
+     while (!(*should_quit_pointer)) {
+-        pending_requests_mutex.lock();
++        std::unique_lock<std::mutex> req_lock(pending_requests_mutex);
+ 
+         while (pending_render_requests.size() == 0) {
+-            pending_requests_mutex.unlock();
++            req_lock.unlock();
+             cached_response_mutex.lock();
+             for (int i = 0; i < cached_responses.size(); i++) {
+                 if ((cached_responses[i].thread == thread_index) && (cached_responses[i].texture == 0) && (cached_responses[i].pixmap == nullptr)) {
+@@ -524,8 +528,12 @@ void PdfRenderer::run(int thread_index) {
+             if (*should_quit_pointer) break;
+ 
+             thread_busy_status[thread_index] = false;
+-            sleep_ms(100);
+-            pending_requests_mutex.lock();
++            req_lock.lock();
++            if (pending_render_requests.empty() && !(*should_quit_pointer)) {
++                pending_requests_cv.wait_for(req_lock, std::chrono::milliseconds(100), [&]() {
++                    return !pending_render_requests.empty() || *should_quit_pointer;
++                });
++            }
+         }
+         if (*should_quit_pointer) break;
+         //cout << "worker thread running ... pending requests: " << pending_render_requests.size() << endl;
+@@ -562,7 +570,7 @@ void PdfRenderer::run(int thread_index) {
+ 
+         cached_response_mutex.unlock();
+         pending_render_requests.pop_back();
+-        pending_requests_mutex.unlock();
++        req_lock.unlock();
+         thread_rendering_mutex[thread_index].lock();
+         thread_busy_status[thread_index] = true;
+ 
+diff --git a/pdf_viewer/pdf_renderer.h b/pdf_viewer/pdf_renderer.h
+index 8c5f32c..581be81 100644
+--- a/pdf_viewer/pdf_renderer.h
++++ b/pdf_viewer/pdf_renderer.h
+@@ -4,6 +4,8 @@
+ #include <string>
+ #include <mupdf/fitz.h>
+ #include <mutex>
++#include <condition_variable>
++#include <chrono>
+ #include <variant>
+ #include <unordered_map>
+ #include <map>
+@@ -80,6 +82,7 @@ class PdfRenderer : public QObject {
+ 
+     std::mutex opened_documents_mutex;
+     std::mutex pending_requests_mutex;
++    std::condition_variable pending_requests_cv;
+     std::mutex search_request_mutex;
+     std::mutex cached_response_mutex;
+     std::vector<std::mutex> pixmap_drop_mutex;
+diff --git a/pdf_viewer/pdf_view_opengl_widget.cpp b/pdf_viewer/pdf_view_opengl_widget.cpp
+index 3c6bd36..e72f034 100644
+--- a/pdf_viewer/pdf_view_opengl_widget.cpp
++++ b/pdf_viewer/pdf_view_opengl_widget.cpp
+@@ -1469,32 +1469,47 @@ void PdfViewOpenGLWidget::my_render(QPainter* painter) {
+                 //}
+             }
+         }
+-        // prerender pages
+-        if (visible_pages.size() > 0) {
++        // prerender pages: fix upstream slice_index mismatch (-1 when !is_sliced so cache actually hits!),
++        // push farthest-first for LIFO worker stack so max_page + 1 renders first, and prefetch above too.
++        if (visible_pages.size() > 0 && PRERENDERED_PAGE_COUNT > 0) {
+             int num_pages = document_view->get_document()->num_pages();
++            int min_page = visible_pages[0];
+             int max_page = visible_pages[visible_pages.size() - 1];
+-            for (int i = 0; i < (PRERENDERED_PAGE_COUNT + 1); i++) {
+-                if (max_page + i < num_pages) {
+-                    float page_width = document_view->get_document()->get_page_width(max_page + i);
+-                    float page_height = document_view->get_document()->get_page_height(max_page + i);
+-                    PagelessDocumentRect page_rect({ 0, 0, page_width, page_height });
+-                    int nh, nv;
+-                    num_slices_for_page_rect(page_rect, &nh, &nv);
+-
+-                    for (int k = 0; k < nh * nv; k++) {
+-                        pdf_renderer->find_rendered_page(
+-                            document_view->get_document()->get_path(),
+-                            max_page + i,
+-                            document_view->get_document()->should_render_pdf_annotations(),
+-                            k,
+-                            nh,
+-                            nv,
+-                            document_view->get_zoom_level(),
+-                            devicePixelRatioF(),
+-                            nullptr,
+-                            nullptr);
+-                    }
++            auto queue_prerender = [&](int target_page) {
++                if (target_page < 0 || target_page >= num_pages) return;
++                float page_width = document_view->get_document()->get_page_width(target_page);
++                float page_height = document_view->get_document()->get_page_height(target_page);
++                PagelessDocumentRect page_rect({ 0, 0, page_width, page_height });
++                float zoom_level = document_view->get_zoom_level();
++                if (SAME_WIDTH && document_view->same_width_mode_first_page_width && page_width > 0) {
++                    float factor = document_view->same_width_mode_first_page_width.value() / page_width;
++                    page_width *= factor;
++                    page_height *= factor;
++                    zoom_level *= factor;
+                 }
++                int nh, nv;
++                bool is_sliced = num_slices_for_page_rect(page_rect, &nh, &nv);
++
++                for (int k = 0; k < nh * nv; k++) {
++                    pdf_renderer->find_rendered_page(
++                        document_view->get_document()->get_path(),
++                        target_page,
++                        document_view->get_document()->should_render_pdf_annotations(),
++                        is_sliced ? k : -1,
++                        nh,
++                        nv,
++                        zoom_level,
++                        devicePixelRatioF(),
++                        nullptr,
++                        nullptr);
++                }
++            };
++            int prev_count = std::min(2, PRERENDERED_PAGE_COUNT);
++            for (int i = prev_count; i >= 1; i--) {
++                queue_prerender(min_page - i);
++            }
++            for (int i = PRERENDERED_PAGE_COUNT; i >= 1; i--) {
++                queue_prerender(max_page + i);
+             }
+         }
+     }

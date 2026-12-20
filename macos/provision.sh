@@ -142,6 +142,10 @@ log "5. Applying macOS defaults"
 defaults write com.apple.dock autohide -bool true
 defaults write com.apple.dock showAppExposeGestureEnabled -bool false
 defaults write com.apple.spaces spans-displays -bool false
+defaults write com.apple.WindowManager EnableStandardClickToShowDesktop -bool false
+defaults write com.apple.symbolichotkeys AppleSymbolicHotKeys -dict-add 36 '<dict><key>enabled</key><false/><key>value</key><dict><key>parameters</key><array><integer>65535</integer><integer>103</integer><integer>8388608</integer></array><key>type</key><string>standard</string></dict></dict>'
+defaults write com.apple.symbolichotkeys AppleSymbolicHotKeys -dict-add 37 '<dict><key>enabled</key><false/><key>value</key><dict><key>parameters</key><array><integer>65535</integer><integer>103</integer><integer>8519680</integer></array><key>type</key><string>standard</string></dict></dict>'
+/System/Library/PrivateFrameworks/SystemAdministration.framework/Resources/activateSettings -u >/dev/null 2>&1 || true
 defaults write NSGlobalDomain _HIHideMenuBar -bool true
 defaults write NSGlobalDomain AppleAccentColor -int -1
 defaults write NSGlobalDomain AppleAquaColorVariant -int 6
@@ -160,7 +164,57 @@ fi
 
 osascript -e 'tell application "System Events" to set autohide of dock preferences to true' >/dev/null 2>&1 || true
 osascript -e 'tell application "System Events" to set autohide menu bar of dock preferences to true' >/dev/null 2>&1 || true
-ok "Applied Dock, Menu Bar, solid black wallpaper, Graphite accent, Spaces & Lightroom defaults"
+
+# qView (non-RAW image viewer): pitch-black canvas, never fight OmniWM window size, swayimg-aligned shortcuts
+defaults write com.qview.qView options.bgcolorenabled -bool true
+defaults write com.qview.qView options.bgcolor -string "#000000"
+defaults write com.qview.qView options.titlebarmode -int 3
+defaults write com.qview.qView options.titlebaralwaysdark -bool true
+defaults write com.qview.qView options.windowresizemode -int 0
+defaults write com.qview.qView options.quitonlastwindow -bool true
+defaults write com.qview.qView options.menubarenabled -bool false
+defaults write com.qview.qView options.fullscreendetails -bool false
+defaults write com.qview.qView options.preloadingmode -int 2
+defaults write com.qview.qView options.loopfoldersenabled -bool true
+defaults write com.qview.qView options.scalefactor -int 25
+defaults write com.qview.qView options.colorspaceconversion -int 1
+defaults write com.qview.qView options.updatenotifications -bool false
+defaults write com.qview.qView shortcuts.nextfile -array "C" "N" "Space" "Right" "PgDown"
+defaults write com.qview.qView shortcuts.previousfile -array "V" "P" "Left" "PgUp"
+defaults write com.qview.qView shortcuts.firstfile -array "G" "Home"
+defaults write com.qview.qView shortcuts.lastfile -array "Shift+G" "End"
+defaults write com.qview.qView shortcuts.zoomin -array "=" "+" "Ctrl+="
+defaults write com.qview.qView shortcuts.zoomout -array "-" "_" "Ctrl+-"
+defaults write com.qview.qView shortcuts.resetzoom -array "Z" "W" "Ctrl+0"
+defaults write com.qview.qView shortcuts.originalsize -array "0" "Backspace"
+defaults write com.qview.qView shortcuts.rotateleft -array "'<'"
+defaults write com.qview.qView shortcuts.rotateright -array "'>'"
+defaults write com.qview.qView shortcuts.mirror -array "|"
+defaults write com.qview.qView shortcuts.flip -array "Shift+F"
+defaults write com.qview.qView shortcuts.fullscreen -array "F" "Ctrl+Meta+F"
+defaults write com.qview.qView shortcuts.slideshow -array "S"
+defaults write com.qview.qView shortcuts.reloadfile -array "R" "Ctrl+R"
+defaults write com.qview.qView shortcuts.showfileinfo -array "I"
+defaults write com.qview.qView shortcuts.pause -array "Meta+Space"
+defaults write com.qview.qView shortcuts.nextframe -array "Meta+N"
+defaults write com.qview.qView shortcuts.closewindow -array "Q" "X" "Esc" "Ctrl+W"
+defaults write com.qview.qView shortcuts.quit -array "Ctrl+Q"
+
+# Default handlers via duti (Sioyek for PDF, qView for images & camera RAW)
+if command -v duti >/dev/null 2>&1; then
+    if [[ -d /Applications/sioyek.app ]]; then
+        duti -s info.sioyek.sioyek com.adobe.pdf viewer 2>/dev/null || true
+        duti -s info.sioyek.sioyek .pdf viewer 2>/dev/null || true
+    fi
+    if [[ -d /Applications/qView.app ]]; then
+        /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f /Applications/qView.app 2>/dev/null || true
+        for uti in public.jpeg public.png public.heic org.webmproject.webp com.compuserve.gif public.tiff com.microsoft.bmp public.avif public.svg-image public.camera-raw-image com.sony.arw-raw-image com.canon.cr2-raw-image com.canon.cr3-raw-image com.nikon.raw-image com.fuji.raw-image com.adobe.raw-image com.olympus.raw-image com.panasonic.rw2-raw-image .jpg .jpeg .png .heic .webp .gif .tif .tiff .bmp .avif .svg .arw .cr2 .cr3 .nef .raf .dng .orf .rw2 .pef .srw; do
+            duti -s com.interversehq.qView "$uti" all 2>/dev/null || true
+        done
+    fi
+fi
+
+ok "Applied Dock, Menu Bar, solid black wallpaper, Graphite accent, Spaces, Lightroom, qView & duti defaults"
 
 # ------------------------------------------------------------------------------
 # 6. Optional private-dotfiles companion restore

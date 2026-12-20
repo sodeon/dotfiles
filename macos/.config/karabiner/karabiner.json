@@ -2195,7 +2195,7 @@
                                 ]
                             },
                             {
-                                "description": "LeftCmd+m -> OmniWM Menu Command Palette",
+                                "description": "LeftCmd+m -> OmniWM Toggle Top Bar (reveal macOS native menu bar)",
                                 "from": {
                                     "key_code": "m",
                                     "modifiers": {
@@ -2210,38 +2210,6 @@
                                 "to": [
                                     {
                                         "key_code": "m",
-                                        "modifiers": [
-                                            "left_control",
-                                            "left_option",
-                                            "left_command"
-                                        ]
-                                    }
-                                ],
-                                "type": "basic",
-                                "conditions": [
-                                    {
-                                        "name": "caps_layer",
-                                        "type": "variable_unless",
-                                        "value": 1
-                                    }
-                                ]
-                            },
-                            {
-                                "description": "LeftCmd+b -> OmniWM Toggle Top Bar (reveal macOS native menu bar)",
-                                "from": {
-                                    "key_code": "b",
-                                    "modifiers": {
-                                        "optional": [
-                                            "caps_lock"
-                                        ],
-                                        "mandatory": [
-                                            "left_command"
-                                        ]
-                                    }
-                                },
-                                "to": [
-                                    {
-                                        "key_code": "b",
                                         "modifiers": [
                                             "left_control",
                                             "left_option",

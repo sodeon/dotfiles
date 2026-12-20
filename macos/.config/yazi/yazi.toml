@@ -66,10 +66,12 @@ edit = [
 	{ run = "mvim %s",           desc = "MacVim", for = "macos", orphan = true },
 ]
 image = [
-	{ run = "open %s", desc = "Default App", for = "macos", orphan = true },
+	{ run = "/opt/homebrew/bin/omniwmctl shell profile blank >/dev/null 2>&1 & /opt/homebrew/bin/omniwmctl command switch-workspace 9 >/dev/null 2>&1 & open -a qView %s", desc = "qView", for = "macos", orphan = true },
+	{ run = "open -a Preview %s",    desc = "Preview",    for = "macos", orphan = true },
 ]
 raw = [
-	{ run = "open %s", desc = "Default App", for = "macos", orphan = true },
+	{ run = "/opt/homebrew/bin/omniwmctl shell profile blank >/dev/null 2>&1 & /opt/homebrew/bin/omniwmctl command switch-workspace 9 >/dev/null 2>&1 & open -a qView %s", desc = "qView", for = "macos", orphan = true },
+	{ run = "open %s",               desc = "Default App", for = "macos", orphan = true },
 ]
 video = [
 	{ run = "mpv %s",       desc = "mpv",       for = "macos", orphan = true },
@@ -80,7 +82,8 @@ audio = [
 	{ run = "mpv %s", desc = "mpv (terminal)", for = "macos", block = true },
 ]
 pdf = [
-	{ run = "open %s", desc = "Default App", for = "macos", orphan = true },
+	{ run = "open -a sioyek %s",  desc = "Sioyek",  for = "macos", orphan = true },
+	{ run = "open -a Preview %s", desc = "Preview", for = "macos", orphan = true },
 ]
 open = [
 	{ run = "open %s", desc = "Default App", for = "macos", orphan = true },
@@ -97,7 +100,7 @@ reveal = [
 [open]
 prepend_rules = [
 	# Camera RAW (must precede image/* because file(1) may report image/tiff)
-	{ url = "*.{arw,ARW,nef,NEF,raf,RAF,dng,DNG,cr2,CR2,cr3,CR3,orf,ORF,rw2,RW2}", use = [ "raw", "reveal" ] },
+	{ url = "*.{arw,ARW,nef,NEF,raf,RAF,dng,DNG,cr2,CR2,cr3,CR3,orf,ORF,rw2,RW2,pef,PEF}", use = [ "raw", "reveal" ] },
 	# PDF & DjVu / Comic
 	{ mime = "application/pdf", use = [ "pdf", "open", "reveal" ] },
 	{ url = "*.{djvu,cbz,cbr}", use = [ "pdf", "open", "reveal" ] },
@@ -125,7 +128,7 @@ prepend_fetchers = [
 
 prepend_preloaders = [
 	# Camera RAW embedded JPEG extraction via exiftool (~15ms)
-	{ url = "*.{arw,ARW,nef,NEF,raf,RAF,dng,DNG,cr2,CR2,cr3,CR3,orf,ORF,rw2,RW2}", run = "raw-preview" },
+	{ url = "*.{arw,ARW,nef,NEF,raf,RAF,dng,DNG,cr2,CR2,cr3,CR3,orf,ORF,rw2,RW2,pef,PEF}", run = "raw-preview" },
 	# Video / Audio / Image thumbnail + mediainfo
 	{ mime = "{audio,video,image}/*", run = "mediainfo" },
 ]
@@ -134,14 +137,14 @@ prepend_previewers = [
 	# Hide .DS_Store inside directory previews
 	{ url = "*/", run = "hide-ds-store" },
 	# Camera RAW: inline thumbnail + EXIF summary
-	{ url = "*.{arw,ARW,nef,NEF,raf,RAF,dng,DNG,cr2,CR2,cr3,CR3,orf,ORF,rw2,RW2}", run = "raw-preview" },
+	{ url = "*.{arw,ARW,nef,NEF,raf,RAF,dng,DNG,cr2,CR2,cr3,CR3,orf,ORF,rw2,RW2,pef,PEF}", run = "raw-preview" },
 	# Video / Audio / Image: inline thumbnail + mediainfo table
 	{ mime = "{audio,video,image}/*", run = "mediainfo" },
 ]
 
 prepend_spotters = [
 	# `i` Spotter: full EXIF for RAW & images
-	{ url = "*.{arw,ARW,nef,NEF,raf,RAF,dng,DNG,cr2,CR2,cr3,CR3,orf,ORF,rw2,RW2}", run = "raw-preview" },
+	{ url = "*.{arw,ARW,nef,NEF,raf,RAF,dng,DNG,cr2,CR2,cr3,CR3,orf,ORF,rw2,RW2,pef,PEF}", run = "raw-preview" },
 	{ mime = "image/*", run = "raw-preview" },
 	# `i` Spotter: codec, FPS, pix_fmt, color_transfer / primaries / space for video
 	{ mime = "video/*", run = "video-spot" },

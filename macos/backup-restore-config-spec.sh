@@ -19,6 +19,8 @@ FILE_ENTRIES=(
 	".config/karabiner/karabiner.json|.config/karabiner/karabiner.json|600"
 	".config/mpv/mpv.conf|.config/mpv/mpv.conf|644"
 	".config/mpv/input.conf|.config/mpv/input.conf|644"
+	".config/sioyek/prefs_user.config|.config/sioyek/prefs_user.config|644"
+	".config/sioyek/keys_user.config|.config/sioyek/keys_user.config|644"
 
 	# OmniWM core & shell profiles (forked widgets tracked explicitly so stock files/.orig stay untouched)
 	".config/omniwm/init.luau|.config/omniwm/init.luau|644"
