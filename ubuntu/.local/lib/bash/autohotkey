@@ -186,7 +186,7 @@ nextWord() {
 
 deleteWord() {
     if isWinActive "$TERM_WIN_CLASS"; then
-        sendKey "CTRL" "W"
+        sendKey "CTRL" "w"
     else
         sendKey "CTRL" "BackSpace"
     fi
@@ -194,7 +194,7 @@ deleteWord() {
 
 deleteWordAfter() {
     if isWinActive "$TERM_WIN_CLASS"; then
-        sendKey "ALT" "D"
+        sendKey "ALT" "d"
     else
         sendKey "CTRL" "Delete"
     fi
@@ -202,7 +202,7 @@ deleteWordAfter() {
 
 deleteLine() {
     if isWinActive "$TERM_WIN_CLASS" || isWinActive '^code|^Code'; then
-        sendKey "CTRL" "U"
+        sendKey "CTRL" "u"
     else
         hyprctl --batch "dispatch sendshortcut , Home, ; dispatch sendshortcut SHIFT, End, ; dispatch sendshortcut , BackSpace," >/dev/null
     fi
@@ -212,7 +212,7 @@ closeTabOrWindow() {
     if isWinActive "$BROWSER_WIN_CLASS" || isWinActive '^(antigravity-app|antigravity|Antigravity|code|Code)$'; then
         sendKey "CTRL" "w"
     elif isWinActive '^(yazi|ranger)$' || isWinActive '^(yazi|ranger)' ahk_title; then
-        sendKey "" "Q"
+        sendKey "" "q"
     else
         hyprctl dispatch killactive >/dev/null
     fi
@@ -220,9 +220,9 @@ closeTabOrWindow() {
 
 halfPageUp() {
     if isWinActive "$VIMIUM_BROWSER_WIN_CLASS"; then
-        sendKey "" "V"
+        sendKey "" "v"
     elif isWinActive 'VIM$' ahk_title; then
-        sendKey "CTRL" "B"
+        sendKey "CTRL" "b"
     elif isWinActive "$TERM_WIN_CLASS"; then
         sendKey "SHIFT" "Page_Up"
     else
@@ -232,9 +232,9 @@ halfPageUp() {
 
 halfPageDown() {
     if isWinActive "$VIMIUM_BROWSER_WIN_CLASS"; then
-        sendKey "" "C"
+        sendKey "" "c"
     elif isWinActive 'VIM$' ahk_title; then
-        sendKey "CTRL" "F"
+        sendKey "CTRL" "f"
     elif isWinActive "$TERM_WIN_CLASS"; then
         sendKey "SHIFT" "Page_Down"
     else
@@ -454,7 +454,7 @@ toggleFullscreen() {
             sendKey "" "F11"
         fi
     elif isWinActive '^code|^Code'; then
-        sendKey "CTRL SHIFT" "Z"
+        sendKey "CTRL SHIFT" "z"
     else
         hyprctl dispatch fullscreen 0 >/dev/null
     fi
@@ -491,7 +491,7 @@ toggleMaximized() {
     elif isWinActive "$BROWSER_WIN_CLASS" && isWebVideo; then
         sendKey "" "f"
     elif isWinActive '^code|^Code'; then
-        sendKey "CTRL SHIFT" "Z"
+        sendKey "CTRL SHIFT" "z"
     elif isWinActive '^mpv$|^imv$'; then
         hyprctl dispatch fullscreen 0 >/dev/null
     else
@@ -653,7 +653,7 @@ toggleMiniVideo() {
     elif isWinActive "$FIREFOX_WIN_CLASS" && isWebVideo; then
         sendKey "CTRL SHIFT" "bracketright"
     elif isWinActive "$BROWSER_WIN_CLASS" && isWebVideo; then
-        sendKey "ALT" "P"
+        sendKey "ALT" "p"
     fi
 }
 
