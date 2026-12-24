@@ -1,7 +1,8 @@
 #!/bin/bash -ue
 
-# Vivaldi on Wayland (native 1.5x fractional scaling + fcitx5 IME; no --force-device-scale-factor hack)
-BROWSER_WIN_CLASS="vivaldi-stable|Vivaldi-stable"
+# Vivaldi + Firefox on Wayland (native fractional scaling + fcitx5 IME; no --force-device-scale-factor hack)
+BROWSER_WIN_CLASS="^(vivaldi-stable|Vivaldi-stable|firefox|firefox-esr|Firefox|org\.mozilla\.firefox)$"
+VIMIUM_BROWSER_WIN_CLASS="^(vivaldi-stable|Vivaldi-stable)$"
 
 WS1_CMD() {
     hyprctl dispatch exec "[workspace 1] vivaldi --ozone-platform-hint=wayland --enable-wayland-ime --force-dark-mode" >/dev/null

@@ -6,7 +6,9 @@
 VOLUME_STEP=4
 NOTIFICATION_TIMEOUT=1050
 ROFI_STYLES="-dmenu -no-fixed-num-lines -me-select-entry MouseSecondary -me-accept-entry MousePrimary -theme Arc-Dark.workspace-switcher.rasi"
-BROWSER_WIN_CLASS="vivaldi-stable|Vivaldi-stable|Google-chrome|google-chrome|firefox"
+BROWSER_WIN_CLASS="^(vivaldi-stable|Vivaldi-stable|Google-chrome|google-chrome|brave-browser|firefox|firefox-esr|Firefox|org\.mozilla\.firefox)$"
+VIMIUM_BROWSER_WIN_CLASS="^(vivaldi-stable|Vivaldi-stable|Google-chrome|google-chrome|brave-browser)$"
+FIREFOX_WIN_CLASS="^(firefox|firefox-esr|Firefox|org\.mozilla\.firefox)$"
 TERM_WIN_CLASS="foot|footclient"
 BT_QUICK_CONNECT_DEVICE='WH-1000XM6'
 TOGGLE_HGAP=128
@@ -208,7 +210,7 @@ deleteLine() {
 
 closeTabOrWindow() {
     if isWinActive "$BROWSER_WIN_CLASS" || isWinActive '^(antigravity-app|antigravity|Antigravity|code|Code)$'; then
-        sendKey "CTRL" "W"
+        sendKey "CTRL" "w"
     elif isWinActive '^(yazi|ranger)$' || isWinActive '^(yazi|ranger)' ahk_title; then
         sendKey "" "Q"
     else
@@ -217,7 +219,7 @@ closeTabOrWindow() {
 }
 
 halfPageUp() {
-    if isWinActive "$BROWSER_WIN_CLASS"; then
+    if isWinActive "$VIMIUM_BROWSER_WIN_CLASS"; then
         sendKey "" "V"
     elif isWinActive 'VIM$' ahk_title; then
         sendKey "CTRL" "B"
@@ -229,7 +231,7 @@ halfPageUp() {
 }
 
 halfPageDown() {
-    if isWinActive "$BROWSER_WIN_CLASS"; then
+    if isWinActive "$VIMIUM_BROWSER_WIN_CLASS"; then
         sendKey "" "C"
     elif isWinActive 'VIM$' ahk_title; then
         sendKey "CTRL" "F"
@@ -447,7 +449,7 @@ focusModeToggle() {
 toggleFullscreen() {
     if isWinActive "$BROWSER_WIN_CLASS"; then
         if isWebVideo; then
-            sendKey "" "F"
+            sendKey "" "f"
         else
             sendKey "" "F11"
         fi
@@ -487,7 +489,7 @@ toggleMaximized() {
     if isFullscreen || hasMultipleWindows; then
         toggleFullscreen
     elif isWinActive "$BROWSER_WIN_CLASS" && isWebVideo; then
-        sendKey "" "F"
+        sendKey "" "f"
     elif isWinActive '^code|^Code'; then
         sendKey "CTRL SHIFT" "Z"
     elif isWinActive '^mpv$|^imv$'; then
@@ -648,6 +650,8 @@ toggleMiniVideo() {
             cmds+=("dispatch movetoworkspacesilent special:video,address:$addr")
             hyprctl --batch "$(printf '%s ; ' "${cmds[@]}" | sed 's/ ; $//')" >/dev/null
         fi
+    elif isWinActive "$FIREFOX_WIN_CLASS" && isWebVideo; then
+        sendKey "CTRL SHIFT" "bracketright"
     elif isWinActive "$BROWSER_WIN_CLASS" && isWebVideo; then
         sendKey "ALT" "P"
     fi
